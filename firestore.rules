@@ -1,0 +1,202 @@
+rules_version = '2';
+
+// The site and this file are public. All protection of student data lives here:
+// only signed-in Google accounts whose email is on config/access.allowedEmails get in.
+// Access is open among staff (everyone reads and edits everything), but nothing is public.
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function accessDoc() {
+      return /databases/$(db)/documents/config/access;
+    }
+    function isStaff() {
+      return signedIn() && exists(accessDoc()) && myEmail() in get(accessDoc()).data.allowedEmails;
+    }
+    function isIsoTime(v) {
+      return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$');
+    }
+    function isIsoTimeOrNull(v) {
+      return v == null || isIsoTime(v);
+    }
+    function isDateOrNull(v) {
+      return v == null || (v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+    function idMatches(id) {
+      return request.resource.data.id == id;
+    }
+    function unchanged(keys) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(keys);
+    }
+    function stamped() {
+      return request.resource.data.updatedAt == request.time;
+    }
+    function createdNow() {
+      return request.resource.data.createdAt == request.time && stamped();
+    }
+    function callType(v) {
+      return v in ['talked', 'in_person', 'text', 'email', 'no_answer', 'left_message'];
+    }
+    function center(v) {
+      return v in ['Natomas', 'Folsom'];
+    }
+
+    // Staff allow-list. Bootstrapped once by the owner (scripts/grant-access.ts or the console).
+    // Staff can add people; nobody can remove themselves by accident (no lock-out).
+    match /config/access {
+      allow read: if isStaff();
+      allow update: if isStaff()
+        && request.resource.data.keys().hasOnly(['allowedEmails', 'updatedAt', 'updatedBy'])
+        && request.resource.data.allowedEmails is list
+        && request.resource.data.allowedEmails.size() <= 100
+        && myEmail() in request.resource.data.allowedEmails
+        && request.resource.data.updatedBy == myEmail()
+        && stamped();
+      allow create, delete: if false;
+    }
+
+    match /settings/app {
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly(['cadenceDays', 'templates', 'updatedAt', 'updatedBy'])
+        && request.resource.data.cadenceDays is int
+        && request.resource.data.cadenceDays >= 7 && request.resource.data.cadenceDays <= 60
+        && request.resource.data.templates is list
+        && request.resource.data.templates.size() <= 50
+        && request.resource.data.updatedBy == myEmail()
+        && stamped();
+      allow delete: if false;
+    }
+
+    function validFamily(id) {
+      let d = request.resource.data;
+      return idMatches(id)
+        && d.keys().hasOnly(['id', 'phone', 'email', 'centers', 'snoozeUntil', 'lastTalkedAt', 'lastAttemptAt', 'createdAt', 'updatedAt'])
+        && (d.phone == null || (d.phone is string && d.phone.matches('^\\+1[0-9]{10}$')))
+        && (d.email == null || (d.email is string && d.email.size() <= 200))
+        && d.centers is list && d.centers.size() >= 1 && d.centers.size() <= 2
+        && isDateOrNull(d.snoozeUntil)
+        && isIsoTimeOrNull(d.lastTalkedAt)
+        && isIsoTimeOrNull(d.lastAttemptAt);
+    }
+    match /families/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() && validFamily(id) && createdNow();
+      allow update: if isStaff() && validFamily(id) && unchanged(['id', 'createdAt']) && stamped();
+      // Deleting is for merging families; students must be moved off first (enforced in the app).
+      allow delete: if isStaff();
+    }
+
+    function validStudent(id) {
+      let d = request.resource.data;
+      return idMatches(id)
+        && d.keys().hasOnly(['id', 'familyId', 'center', 'first', 'last', 'enrollDate', 'format', 'levels', 'status', 'createdAt', 'updatedAt'])
+        && d.familyId is string
+        && center(d.center)
+        && d.first is string && d.first.size() <= 100
+        && d.last is string && d.last.size() <= 100
+        && (d.first.size() > 0 || d.last.size() > 0)
+        && isDateOrNull(d.enrollDate)
+        && d.format in ['paper', 'tablet', 'unknown']
+        && d.levels is map && d.levels.size() <= 20
+        && d.status in ['active', 'archived'];
+    }
+    match /students/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() && validStudent(id) && createdNow();
+      allow update: if isStaff() && validStudent(id) && unchanged(['id', 'createdAt']) && stamped();
+      allow delete: if false; // archive instead, so history is kept
+    }
+
+    function validCall(id) {
+      let d = request.resource.data;
+      return idMatches(id)
+        && d.keys().hasOnly(['id', 'familyId', 'studentIds', 'at', 'type', 'authorEmail', 'source', 'createdAt', 'updatedAt'])
+        && d.familyId is string
+        && d.studentIds is list && d.studentIds.size() >= 1 && d.studentIds.size() <= 10
+        && isIsoTime(d.at)
+        && callType(d.type)
+        && d.source in ['app', 'import'];
+    }
+    match /calls/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() && validCall(id) && request.resource.data.authorEmail == myEmail() && createdNow();
+      allow update: if isStaff() && validCall(id) && unchanged(['id', 'authorEmail', 'source', 'createdAt']) && stamped();
+      allow delete: if isStaff() && resource.data.authorEmail == myEmail();
+    }
+
+    function validAi(ai) {
+      return ai == null || (ai is map
+        && ai.keys().hasOnly(['tags', 'sentiment', 'requests', 'model', 'at'])
+        && ai.tags is list && ai.tags.size() <= 10
+        && ai.sentiment in ['positive', 'neutral', 'concern']
+        && ai.requests is list && ai.requests.size() <= 5
+        && ai.model is string
+        && isIsoTime(ai.at));
+    }
+    function validNote(id) {
+      let d = request.resource.data;
+      return idMatches(id)
+        && d.keys().hasOnly(['id', 'callId', 'familyId', 'studentId', 'at', 'type', 'text', 'authorEmail', 'source', 'ai', 'createdAt', 'updatedAt', 'editedBy'])
+        && d.callId is string && d.familyId is string && d.studentId is string
+        && isIsoTime(d.at)
+        && callType(d.type)
+        && d.text is string && d.text.size() <= 10000
+        && d.source in ['app', 'import']
+        && validAi(d.get('ai', null));
+    }
+    match /notes/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() && validNote(id) && request.resource.data.authorEmail == myEmail() && createdNow();
+      // Anyone on staff may edit any note; the last editor is recorded.
+      allow update: if isStaff() && validNote(id)
+        && unchanged(['id', 'callId', 'familyId', 'studentId', 'authorEmail', 'source', 'createdAt'])
+        && request.resource.data.editedBy == myEmail()
+        && stamped();
+      allow delete: if isStaff() && resource.data.authorEmail == myEmail();
+    }
+
+    function validRequest(id) {
+      let d = request.resource.data;
+      return idMatches(id)
+        && d.keys().hasOnly(['id', 'familyId', 'studentId', 'noteId', 'text', 'status', 'openedAt', 'closedAt', 'closedBy', 'createdAt', 'updatedAt'])
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 500
+        && d.status in ['open', 'done']
+        && isIsoTime(d.openedAt)
+        && isIsoTimeOrNull(d.closedAt)
+        && (d.status == 'open'
+              ? (d.closedAt == null && d.closedBy == null)
+              : (d.closedAt != null && d.closedBy == myEmail()));
+    }
+    match /requests/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() && validRequest(id) && createdNow();
+      allow update: if isStaff() && validRequest(id) && unchanged(['id', 'familyId', 'studentId', 'noteId', 'createdAt']) && stamped();
+      allow delete: if false;
+    }
+
+    // Cached AI output (per-student summaries, center digests).
+    match /summaries/{id} {
+      allow read: if isStaff();
+      allow write: if isStaff()
+        && request.resource.data.keys().hasOnly(['text', 'basedOn', 'model', 'at', 'kind', 'scope', 'themes'])
+        && request.resource.data.size() <= 7;
+    }
+
+    // Each person's dismissed notifications (dismissed for a day).
+    match /dismissals/{email} {
+      allow read, write: if isStaff() && email == myEmail();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

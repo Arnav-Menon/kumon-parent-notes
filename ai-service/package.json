@@ -1,0 +1,12 @@
+{
+  "name": "@parent-notes/ai-service",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.ts"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "google-auth-library": "^11.3.4"
+  }
+}

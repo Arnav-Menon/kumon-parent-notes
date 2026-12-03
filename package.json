@@ -1,0 +1,32 @@
+{
+  "name": "kumon-parent-notes",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "ai-service",
+    "web"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "vitest run --project shared --project ai-service",
+    "test:rules": "JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21} PATH=\"${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}/bin:$PATH\" firebase emulators:exec --only firestore --project demo-parent-notes \"vitest run --project rules\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "import:check": "node scripts/import-check.ts",
+    "ai:dev": "node --watch ai-service/src/server.ts",
+    "grant": "node scripts/grant-access.ts",
+    "dev": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "demo": "JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@21} PATH=\"${JAVA_HOME:-/opt/homebrew/opt/openjdk@21}/bin:$PATH\" firebase emulators:exec --only firestore,auth --project demo-parent-notes \"node scripts/seed-demo.ts && VITE_DEMO=1 VITE_BASE=/ npm run dev -w web\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/node": "^26.6.11",
+    "firebase": "^13.4.0",
+    "firebase-tools": "^15.38.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

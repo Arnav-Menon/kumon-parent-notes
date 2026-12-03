@@ -1,0 +1,14 @@
+.git
+node_modules
+**/node_modules
+web
+docs
+scripts
+rules-test
+**/test
+*.log
+.firebaserc
+.env*
+*.xlsx
+*.xls
+*.csv

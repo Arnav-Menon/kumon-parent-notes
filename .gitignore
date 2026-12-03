@@ -1,0 +1,20 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.firebaserc
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+*.log
+
+# Student data must never be committed (the repo is public).
+*.xlsx
+*.xls
+*.csv
+exports/
+data/
+*-service-account*.json
+service-account*.json
