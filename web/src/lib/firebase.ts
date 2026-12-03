@@ -6,7 +6,8 @@ import { firebaseConfig } from "./firebase-config.ts";
 /** Demo mode: local emulators with made-up data (npm run demo). Never touches the real project. */
 export const DEMO = import.meta.env.VITE_DEMO === "1";
 
-export const app = initializeApp(DEMO ? { ...firebaseConfig, projectId: "demo-parent-notes" } : firebaseConfig);
+export const app = initializeApp(DEMO ? { ...firebaseConfig, apiKey: "demo-key", projectId: "demo-parent-notes" } : firebaseConfig);
+if (!DEMO && !firebaseConfig.apiKey) throw new Error("VITE_FIREBASE_API_KEY is not set. Add it to web/.env.local (see docs/SETUP.md).");
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });

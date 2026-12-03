@@ -43,9 +43,15 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Check the Firebase key secret is set
+        if: ${{ env.KEY == '' }}
+        env:
+          KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: echo "::error::Repository secret FIREBASE_API_KEY is missing" && exit 1
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          VITE_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist

@@ -81,3 +81,15 @@ npm run test:rules   # security rules on the Firestore emulator (needs Java 21: 
 npm run typecheck
 npm run import:check -- ~/Downloads/Students.xlsx   # dry-run the importer; prints counts only
 ```
+
+## Firebase API key
+
+The browser key is **not** in the repo. It's stored as the GitHub Actions secret `FIREBASE_API_KEY`, which the deploy workflow injects at build time. For local development it goes in `web/.env.local` (git-ignored) as `VITE_FIREBASE_API_KEY=...`.
+
+It still ends up in the published JavaScript, as every Firebase web key does, so it's locked down instead of hidden:
+- HTTP referrers: `https://arnav-menon.github.io/*`, `http://localhost:5173/*`, `https://kumon-parent-notes-1818.firebaseapp.com/*` (the sign-in handler).
+- APIs: Identity Toolkit, Secure Token, Firestore, Firebase Installations only.
+
+The data is protected by Google sign-in plus `firestore.rules` and the staff list, not by the key.
+
+To rotate: create a key with the same restrictions (`gcloud services api-keys create ...`), update the secret (`gh secret set FIREBASE_API_KEY`) and `web/.env.local`, redeploy, then delete the old key. The first key was rotated on 2026-12-03, after it had been committed in the first push.
