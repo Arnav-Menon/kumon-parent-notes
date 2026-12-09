@@ -48,32 +48,33 @@ export function NoteBoxes({ view, drafts, update, big = false }: { view: FamilyV
         return (
           <div className="stack" key={k.id}>
             <div className="row">
-              <label htmlFor={`note-${k.id}`} style={{ font: big ? "600 20px var(--display)" : "700 17px var(--body)" }}>{k.first}</label>
+              <label htmlFor={`note-${k.id}`} style={{ font: big ? "600 20px var(--head)" : "600 14px var(--body)" }}>{k.first}</label>
               <span className="spacer" />
+              {/* Shown in this row, not under the box, so nothing below moves while a click is in progress. */}
+              {d.checking && <span className="label-sm muted">Checking for requests…</span>}
               <button type="button" className="btn ghost small" onClick={() => update(k.id, { text: ALL_GOOD })}>Fill in "all good"</button>
             </div>
             <textarea
               id={`note-${k.id}`}
               className="input"
-              placeholder={`What did the parent say about ${k.first}?`}
+              placeholder={`What did the parent share about ${k.first}?`}
               value={d.text}
               onChange={(e) => update(k.id, { text: e.target.value })}
               onBlur={() => void check(k.id)}
             />
-            {d.checking && <span className="muted small">Checking for requests…</span>}
             {suggestions.map((r) => {
               const already = openTexts.some((t) => t.includes(r.toLowerCase().slice(0, 20)));
               const accepted = d.accepted.includes(r);
               return (
-                <div key={r} className="marker-block" style={{ padding: "12px 14px", borderLeftWidth: 0, borderRadius: 10 }}>
+                <div key={r} className="ai" style={{ padding: 12, gap: 8 }}>
                   <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-                    <span>Sounds like a request:</span><span className="hl">{r}</span>
+                    <span className="small">Sounds like a request:</span><b className="small">{r}</b>
                   </div>
-                  {already ? <span className="muted small">Already an open request for this family.</span> : accepted ? (
+                  {already ? <span className="label-sm">Already an open request for this family.</span> : accepted ? (
                     <div className="row"><span className="small">Will be added as an open request.</span><button type="button" className="btn ghost small" onClick={() => update(k.id, { accepted: d.accepted.filter((x) => x !== r) })}>Undo</button></div>
                   ) : (
                     <div className="row">
-                      <button type="button" className="btn small" onClick={() => update(k.id, { accepted: [...d.accepted, r] })}>Add as open request</button>
+                      <button type="button" className="btn small primary" onClick={() => update(k.id, { accepted: [...d.accepted, r] })}>Add as open request</button>
                       <button type="button" className="btn ghost small" onClick={() => update(k.id, { ignored: [...d.ignored, r] })}>Ignore</button>
                     </div>
                   )}

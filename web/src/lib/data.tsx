@@ -186,3 +186,22 @@ export function ago(iso: string | null, now: Date) {
   if (d === 1) return "yesterday";
   return `${d} days ago`;
 }
+
+/** Badge tone for "days since last talk": red 30+, amber 14-29 (due), green otherwise. */
+export function dayTone(days: number | null, dueAfter = 14): "red" | "amber" | "green" | "plain" {
+  if (days == null) return "plain";
+  if (days >= 30) return "red";
+  if (days >= dueAfter) return "amber";
+  return "green";
+}
+
+/** The most recent note with text, for one-line previews. */
+export function lastNote(v: FamilyView) {
+  return v.notes.find((n) => n.text.trim()) ?? null;
+}
+
+/** "priya" from "priya@example.com", for "Logged by". */
+export const authorName = (email: string) => {
+  const n = email.split("@")[0].split(/[._-]/)[0];
+  return n ? n[0].toUpperCase() + n.slice(1) : email;
+};

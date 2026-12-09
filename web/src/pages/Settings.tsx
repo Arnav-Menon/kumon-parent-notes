@@ -44,8 +44,8 @@ function Staff() {
   return (
     <section className="stack" style={{ gap: 12 }}>
       <h2>Staff who can sign in</h2>
-      <div className="sheet">
-        {list.map((e) => <div className="item" key={e} style={{ padding: "12px 20px" }}><span style={{ flex: 1 }}>{e}</span>{e !== email && <button className="btn ghost small" onClick={() => remove(e)}>Remove</button>}</div>)}
+      <div className="list">
+        {list.map((e) => <div className="li" key={e} style={{ padding: "12px 24px" }}><span style={{ flex: 1 }}>{e}</span>{e !== email && <button className="btn ghost small" onClick={() => remove(e)}>Remove</button>}</div>)}
       </div>
       <div className="row">
         <input className="input" placeholder="Google email address" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
@@ -83,7 +83,7 @@ function Import() {
       <p className="muted" style={{ margin: 0 }}>Reads the Natomas and Folsom tabs, including the call columns. The file stays in your browser; only the students and notes are saved. Running it again adds new students only.</p>
       <input type="file" accept=".xlsx" onChange={(e) => e.target.files?.[0] && pick(e.target.files[0])} />
       {res && (
-        <div className="sheet stack" style={{ padding: 20 }}>
+        <div className="card pad stack">
           {Object.entries(res.stats).map(([c, s]) => <span key={c}><b>{c}:</b> {s.students} students in {s.families} families, {s.notes} notes from {s.calls} calls.</span>)}
           {res.issues.length > 0 && (
             <details><summary>{res.issues.length} rows to check</summary>

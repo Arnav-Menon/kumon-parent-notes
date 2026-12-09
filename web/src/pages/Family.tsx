@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { callTypeLabel, formatPhone, isConversation, type CallType } from "@parent-notes/shared";
 import { summarize } from "../lib/ai.ts";
-import { ago, fmtDate, useData, type FamilyView } from "../lib/data.tsx";
+import { authorName, daysSince, dayTone, fmtDate, useData, type FamilyView } from "../lib/data.tsx";
+import { Icon } from "../App.tsx";
 import { report } from "../lib/report.ts";
 import { closeRequest, saveSummary, snoozeFamily } from "../lib/writes.ts";
 import { NoteBoxes, useCallDrafts, useSaveCall } from "../components/CallForm.tsx";
@@ -12,10 +13,12 @@ export function FamilyPage() {
   const { id } = useParams();
   const { viewById, status } = useData();
   const v = id ? viewById.get(id) : undefined;
-  const [logging, setLogging] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const logging = params.get("log") === "1";
+  const setLogging = (on: boolean) => setParams(on ? { log: "1" } : {}, { replace: true });
   if (!v) return <div className="column"><Link to="/">Families</Link><p>{status === "ready" ? "This family isn't in the list (it may be archived, or in the other center)." : "Loading…"}</p></div>;
   return (
-    <div className="column" style={{ gap: 22 }}>
+    <div className="column narrow">
       <FamilyHeader v={v} />
       <Actions v={v} onLog={() => setLogging(true)} />
       <AiSummary v={v} />
@@ -32,24 +35,28 @@ export function FamilyHeader({ v }: { v: FamilyView }) {
   const st = v.status.state;
   const phone = formatPhone(v.family.phone);
   return (
-    <div className="stack" style={{ gap: 6 }}>
-      <Link to="/">Families</Link>
-      <h1>{v.name}</h1>
-      <span className="muted" style={{ fontSize: 18 }}>{v.kids.length > 1 ? `${v.kidNames} at ${v.centers}` : v.centers}</span>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        {phone ? (
-          <>
-            <span style={{ font: "600 26px var(--display)" }}>{phone}</span>
-            <button className="btn ghost" onClick={() => navigator.clipboard.writeText(phone).then(() => toast("Phone number copied."))}>Copy</button>
-          </>
-        ) : <span className="muted">No phone number on file</span>}
-        {v.family.email && <span className="muted">{v.family.email}</span>}
-        <span className="spacer" />
-        <span style={{ fontWeight: 600 }} className={st === "due" ? "red" : st === "tried" ? "amber" : st === "ok" ? "green" : "muted"}>
-          {v.lastTalkedAt ? `Last talked ${ago(v.lastTalkedAt, now)}` : "Never talked to yet"}
+    <header className="stack" style={{ gap: 16 }}>
+      <Link to="/" className="small row" style={{ gap: 4 }}><Icon name="arrow_back" className="small" />Families</Link>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <span className="badge plain">{v.centers}</span>
+        <span className={`badge ${st === "snoozed" ? "plain" : dayTone(daysSince(v.lastTalkedAt, now))}`}>
+          {v.lastTalkedAt ? `Last talked ${daysSince(v.lastTalkedAt, now)} days ago` : "Not contacted yet"}{st === "tried" ? ", tried since" : ""}
         </span>
       </div>
-    </div>
+      <div className="stack xs">
+        <h1 className="display">{v.name}</h1>
+        {v.kids.length > 1 && <p className="muted">{v.kidNames}</p>}
+      </div>
+      <div className="phonebox">
+        {phone ? (
+          <>
+            <span className="phone-lg">{phone}</span>
+            <button className="btn small" onClick={() => navigator.clipboard.writeText(phone).then(() => toast("Phone number copied."))}><Icon name="content_copy" />Copy</button>
+          </>
+        ) : <span className="muted">No phone number on file</span>}
+        {v.family.email && <span className="small muted">{v.family.email}</span>}
+      </div>
+    </header>
   );
 }
 
@@ -62,7 +69,7 @@ function Actions({ v, onLog }: { v: FamilyView; onLog: () => void }) {
     .catch((err) => { void report("error", "family.snooze", err); toast("Couldn't change the snooze.", true); });
   return (
     <div className="row" style={{ flexWrap: "wrap" }}>
-      <button className="btn primary" onClick={onLog}>Log a call</button>
+      <button className="btn primary" onClick={onLog}><Icon name="edit_note" />Log a call</button>
       {v.status.state === "snoozed" ? (
         <><span className="muted">No reminders until {v.family.snoozeUntil}.</span><button className="btn ghost" onClick={() => snooze(null)}>Remove snooze</button></>
       ) : picking ? (
@@ -101,15 +108,17 @@ function AiSummary({ v }: { v: FamilyView }) {
   if (!withText.length) return null;
   const questions = Array.isArray(cached?.themes) ? (cached!.themes as string[]) : [];
   return (
-    <section className="marker-block" aria-live="polite">
-      <div className="row">
-        <span className="muted small" style={{ fontWeight: 600 }}>Summary of past calls, written by AI</span>
+    <section className="ai" aria-live="polite">
+      <div className="row" style={{ gap: 8 }}>
+        <Icon name="auto_awesome" />
+        <h2>Summary of past calls</h2>
+        <span className="label-sm">written by AI</span>
         <span className="spacer" />
         <button className="btn ghost small" disabled={busy} onClick={() => void update()}>{busy ? "Writing…" : "Update"}</button>
       </div>
-      {cached ? <p style={{ fontSize: 17, margin: 0 }}>{cached.text}</p> : <p className="muted" style={{ margin: 0 }}>{busy ? "Reading the notes…" : "No summary yet."}</p>}
-      {questions.length > 0 && <p style={{ margin: 0, fontWeight: 600 }}>Worth asking: {questions.join(" ")}</p>}
-      {failed && <p className="small red" style={{ margin: 0 }}>Couldn't write a summary: {failed}</p>}
+      {cached ? <p>{cached.text}</p> : <p>{busy ? "Reading the notes…" : "No summary yet."}</p>}
+      {questions.length > 0 && <p><b>Worth asking:</b> {questions.join(" ")}</p>}
+      {failed && <p className="small red">Couldn't write a summary: {failed}</p>}
     </section>
   );
 }
@@ -120,13 +129,16 @@ function OpenRequests({ v }: { v: FamilyView }) {
   if (!v.openRequests.length) return null;
   return (
     <section className="stack">
+      <h2>Parent asked</h2>
+      <div className="list">
       {v.openRequests.map((r) => (
-        <div className="row" key={r.id} style={{ flexWrap: "wrap" }}>
-          <span className="hl">Parent asked</span>
-          <span style={{ flex: 1 }}>{r.text}. Open since {fmtDate(r.openedAt)}.</span>
+        <div className="li" key={r.id}>
+          <span className="req"><Icon name="flag" /></span>
+          <span style={{ flex: 1 }}>{r.text} <span className="label-sm muted">Open since {fmtDate(r.openedAt)}</span></span>
           <button className="btn small" onClick={() => closeRequest(r.id, email).then(() => toast("Marked done.")).catch((err) => { void report("error", "request.close", err); toast("Couldn't update the request.", true); })}>Mark done</button>
         </div>
       ))}
+      </div>
     </section>
   );
 }
@@ -135,15 +147,16 @@ function History({ v }: { v: FamilyView }) {
   const kidName = new Map(v.kids.map((k) => [k.id, k.first]));
   if (!v.calls.length) return <p className="muted">No calls logged yet.</p>;
   return (
-    <section className="stack" style={{ gap: 0 }}>
-      <h2 style={{ marginBottom: 10 }}>Past calls</h2>
+    <section className="stack">
+      <h2>Past calls</h2>
+      <div className="list">
       {v.calls.map((c) => {
         const notes = v.notes.filter((n) => n.callId === c.id && n.text.trim());
         return (
-          <div key={c.id} className="row" style={{ alignItems: "flex-start", gap: 20, padding: "14px 0", borderTop: "1px solid var(--rule)" }}>
-            <div style={{ width: 130, flexShrink: 0 }}>
-              <div style={{ font: "600 17px var(--display)" }}>{fmtDate(c.at)}</div>
-              <div className="muted small">{callTypeLabel[c.type]}, {c.authorEmail.split("@")[0]}</div>
+          <div key={c.id} className="li" style={{ alignItems: "flex-start", gap: 24 }}>
+            <div className="stack xs" style={{ width: 120, flexShrink: 0 }}>
+              <span className="mono" style={{ fontWeight: 600, fontSize: 14 }}>{fmtDate(c.at)}</span>
+              <span className="label-sm muted">{callTypeLabel[c.type]}, {authorName(c.authorEmail)}</span>
             </div>
             <div className="stack" style={{ flex: 1 }}>
               {!isConversation(c.type) && !notes.length && <span className="muted">Nobody picked up.</span>}
@@ -151,13 +164,14 @@ function History({ v }: { v: FamilyView }) {
                 <div key={n.id}>
                   {v.kids.length > 1 && <b>{kidName.get(n.studentId)} </b>}
                   <span>{n.text}</span>
-                  {n.ai?.sentiment === "concern" && <span className="small red" style={{ marginLeft: 8, fontWeight: 600 }}>Concern</span>}
+                  {n.ai?.sentiment === "concern" && <span className="badge red" style={{ marginLeft: 8, fontSize: 12 }}>Concern</span>}
                 </div>
               ))}
             </div>
           </div>
         );
       })}
+      </div>
     </section>
   );
 }
@@ -183,7 +197,7 @@ function LogCallPanel({ v, onClose }: { v: FamilyView; onClose: () => void }) {
     <>
       <div className="scrim" onClick={onClose} />
       <div className="panel" role="dialog" aria-label={`Log a call with ${v.name}`}>
-        <div className="row"><h2>Call with {v.kids.length > 1 ? `the ${v.name}` : v.name}</h2><span className="spacer" /><button className="btn ghost" onClick={onClose}>Close</button></div>
+        <div className="row"><h2>Call with {v.kids.length > 1 ? `the ${v.name}` : v.name}</h2><span className="spacer" /><button className="btn ghost" onClick={onClose} aria-label="Close"><Icon name="close" /></button></div>
         <div className="segmented" role="group" aria-label="What happened">
           {TYPES.map(([t, label]) => <button key={t} type="button" aria-pressed={type === t} onClick={() => setType(t)}>{label}</button>)}
         </div>

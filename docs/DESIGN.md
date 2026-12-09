@@ -1,4 +1,40 @@
-# Design (v1: calm list + guided calling)
+# Design (v2: Crisp Chalk & Cobalt)
+
+v2 (Dec 2026) replaces v1 below. It comes from a Stitch redesign: five HTML screens (Families, Calling, Reminders, Insights, Sign-in) plus a design-system note. The family page and log-a-call panel weren't in the mockups and were restyled to match.
+
+## Idea
+
+A calm, structured call ledger: chalk-white surfaces, 1px hairline borders, no heavy shadows, 6px corners. **Cobalt** is for actions. **Amber** means "time for a call" (14-29 days) and marks AI output. **Red** means overdue (30+ days) and error only. Numbers (phones, day counts, stats) use tabular mono.
+
+## Tokens (in `web/src/styles.css`)
+
+| Token | Hex | Use |
+|---|---|---|
+| bg | `#F8FAFC` | page |
+| card | `#FFFFFF` | surfaces |
+| line | `#C4C5D7` | borders, dividers |
+| ink / ink-2 | `#1A1B23` / `#434655` | text / secondary text |
+| primary / primary-2 | `#0037B0` / `#1D4ED8` | buttons, links, active tab, chart |
+| secondary-container | `#DCE1FF` | selected group tab |
+| accent-container | `#FFEDE3` | AI summary, requests, 14-29 day badge |
+| error-container | `#FFDAD6` | 30+ day badge |
+| success-container | `#E6F4EC` | recently talked badge |
+
+Type: **Plus Jakarta Sans** (headings), **Instrument Sans** (body), **Source Code Pro** (numbers). Icons: Material Symbols Outlined.
+
+## Screens (v2)
+
+- **Families**: group tabs with counts (Needs a call / Not contacted yet / Talked to recently), an All/Natomas/Folsom switch, a two-column card grid (name, center, phone, days badge, last note, open request, Call now, Snooze 1w). Six cards, then "Show all".
+- **Calling**: one card per family with the note boxes inline, so "They picked up" saves in one click. The last note shows who logged it.
+- **Reminders**: Overdue (30+ days), Time for a call, Parents waiting on something, Worth a different approach; "Call due list" button.
+- **Insights**: three stats (reach %, notes this month, overdue), weekly outreach bars, AI topic chips with "Tag untagged notes" (backfills tags for imported notes, 100 per click), amber AI digest banner.
+- **Sign-in**: centered card with a privacy note.
+
+Left out from the mockups: the "Math Level C" label on the calling card (levels aren't tracked yet).
+
+---
+
+# Design v1 (superseded): calm list + guided calling
 
 Figma: "Kumon Parent Notes — UI sketches", page **Design v1 (E + D)**. Screens 1–3 are drawn there. Screens 4–7 are specified here and built directly in code, because Figma's Starter plan capped the design-tool calls.
 

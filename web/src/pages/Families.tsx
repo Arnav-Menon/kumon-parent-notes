@@ -1,12 +1,20 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { ago, daysSince, useData, type FamilyView } from "../lib/data.tsx";
+import { Link, useNavigate } from "react-router-dom";
+import { CENTERS, formatPhone, type Center } from "@parent-notes/shared";
+import { Icon } from "../App.tsx";
+import { daysSince, dayTone, fmtDate, lastNote, useData, type FamilyView } from "../lib/data.tsx";
+import { snoozeFamily } from "../lib/writes.ts";
+import { report } from "../lib/report.ts";
+import { useToast } from "../components/Toast.tsx";
+
+type Tab = "due" | "never" | "recent";
+const PAGE = 6;
 
 export function Families() {
-  const { views, now } = useData();
+  const { views, now, center, setCenter } = useData();
   const [q, setQ] = useState("");
-  const [showNever, setShowNever] = useState(false);
-  const [showAllDue, setShowAllDue] = useState(false);
+  const [tab, setTab] = useState<Tab>("due");
+  const [showAll, setShowAll] = useState(false);
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -17,17 +25,22 @@ export function Families() {
       (digits.length >= 3 && (v.family.phone ?? "").includes(digits)));
   }, [views, q]);
 
-  const due = filtered.filter((v) => v.status.state === "due" || v.status.state === "tried")
-    .sort((a, b) => (a.lastTalkedAt ?? "").localeCompare(b.lastTalkedAt ?? ""));
-  const never = filtered.filter((v) => v.status.state === "never").sort((a, b) => (b.newestEnroll ?? "").localeCompare(a.newestEnroll ?? ""));
-  const recent = filtered.filter((v) => v.status.state === "ok" || v.status.state === "snoozed").sort((a, b) => (b.lastTalkedAt ?? "").localeCompare(a.lastTalkedAt ?? ""));
-  const longest = due[0] ? daysSince(due[0].lastTalkedAt, now) : null;
+  const groups: Record<Tab, FamilyView[]> = {
+    due: filtered.filter((v) => v.status.state === "due" || v.status.state === "tried").sort((a, b) => (a.lastTalkedAt ?? "").localeCompare(b.lastTalkedAt ?? "")),
+    never: filtered.filter((v) => v.status.state === "never").sort((a, b) => (b.newestEnroll ?? "").localeCompare(a.newestEnroll ?? "")),
+    recent: filtered.filter((v) => v.status.state === "ok" || v.status.state === "snoozed").sort((a, b) => (b.lastTalkedAt ?? "").localeCompare(a.lastTalkedAt ?? "")),
+  };
+  const dueCount = groups.due.length;
+  const longest = groups.due[0] ? daysSince(groups.due[0].lastTalkedAt, now) : null;
+  const list = groups[tab];
+  const shown = showAll ? list : list.slice(0, PAGE);
+  const labels: Record<Tab, string> = { due: "Needs a call", never: "Not contacted yet", recent: "Talked to recently" };
 
   if (!views.length) {
     return (
       <div className="column">
         <h1>Families</h1>
-        <p style={{ fontSize: 18 }}>No families yet. Import the Students sheet to get started.</p>
+        <p>No families yet. Import the Students sheet to get started.</p>
         <div><Link className="btn primary" to="/settings">Import the sheet</Link></div>
       </div>
     );
@@ -35,86 +48,98 @@ export function Families() {
 
   return (
     <div className="column">
-      <div className="stack" style={{ gap: 10 }}>
-        <div className="row">
+      <section className="pagehead">
+        <div className="stack xs">
           <h1>Families</h1>
-          <span className="spacer" />
-          <input className="input" style={{ width: 300 }} placeholder="Find a family or phone number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a family" />
-        </div>
-        <div className="row">
-          <p className="muted" style={{ fontSize: 18, margin: 0 }}>
-            {due.length ? `${due.length} ${due.length === 1 ? "family needs" : "families need"} a call. The longest wait is ${longest} days.` : "Everyone with past calls is up to date."}
+          <p className="small muted">
+            {dueCount
+              ? <>{dueCount} {dueCount === 1 ? "family needs" : "families need"} a call. Longest wait is <span className="mono red" style={{ fontWeight: 600 }}>{longest} days</span>.</>
+              : "Everyone with past calls is up to date."}
           </p>
-          <span className="spacer" />
-          {(due.length > 0 || never.length > 0) && <Link className="btn primary" to="/calling">Start calling</Link>}
         </div>
-      </div>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <label className="search" style={{ width: 256 }}>
+            <span className="sr-only">Find a family or phone number</span>
+            <Icon name="search" />
+            <input type="search" className="input" placeholder="Find a family or phone number" value={q} onChange={(e) => { setQ(e.target.value); setShowAll(false); }} />
+          </label>
+          {(dueCount > 0 || groups.never.length > 0) && <Link className="btn primary" to="/calling"><Icon name="call" />Start calling</Link>}
+        </div>
+      </section>
 
-      {due.length > 0 && (
-        <Group title="Needs a call" count={due.length} action={due.length > 6 && !showAllDue ? <button className="btn ghost" onClick={() => setShowAllDue(true)}>Show all {due.length}</button> : null}>
-          {(showAllDue ? due : due.slice(0, 6)).map((v) => <Row key={v.family.id} v={v} />)}
-        </Group>
+      <section className="tabbar">
+        <div className="tabs" role="tablist" aria-label="Family groups">
+          {(Object.keys(labels) as Tab[]).map((t) => (
+            <button key={t} role="tab" className="tab" aria-selected={tab === t} onClick={() => { setTab(t); setShowAll(false); }}>
+              {labels[t]} <span className="mono">{groups[t].length}</span>
+            </button>
+          ))}
+        </div>
+        <div className="centers" role="group" aria-label="Center">
+          <span className="label-sm muted">Center:</span>
+          {(["all", ...CENTERS] as (Center | "all")[]).map((c) => (
+            <button key={c} aria-pressed={center === c} onClick={() => setCenter(c)}>{c === "all" ? "All" : c}</button>
+          ))}
+        </div>
+      </section>
+
+      {list.length === 0 ? (
+        <p className="muted">{q ? `No family matches "${q}".` : tab === "due" ? "Nobody needs a call right now." : "Nothing here yet."}</p>
+      ) : (
+        <section className="grid2" aria-label={labels[tab]}>
+          {shown.map((v) => <FamilyCard key={v.family.id} v={v} />)}
+        </section>
       )}
 
-      {never.length > 0 && (
-        showNever ? (
-          <Group title="Not contacted yet" count={never.length} subtitle="Newest enrollments first" action={<button className="btn ghost" onClick={() => setShowNever(false)}>Hide</button>}>
-            {never.slice(0, 50).map((v) => <Row key={v.family.id} v={v} />)}
-          </Group>
-        ) : (
-          <button className="sheet item" style={{ width: "100%", cursor: "pointer", textAlign: "left" }} onClick={() => setShowNever(true)}>
-            <span className="name">Not contacted yet</span>
-            <span className="muted" style={{ fontSize: 18 }}>{never.length}</span>
-            <span className="spacer" />
-            <span style={{ color: "var(--ink)", fontWeight: 600 }}>Show newest first</span>
-          </button>
-        )
+      {list.length > PAGE && (
+        <div className="row">
+          <span className="small muted">Showing {shown.length} of {list.length} families</span>
+          <span className="spacer" />
+          <button className="btn ghost" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${list.length}`}</button>
+        </div>
       )}
-
-      {recent.length > 0 && (
-        <Group title="Talked to recently" count={recent.length}>
-          {recent.slice(0, 20).map((v) => <Row key={v.family.id} v={v} />)}
-        </Group>
-      )}
-      {filtered.length === 0 && <p className="muted">No family matches "{q}".</p>}
     </div>
   );
-
-  function Row({ v }: { v: FamilyView }) {
-    const days = daysSince(v.lastTalkedAt, now);
-    const st = v.status.state;
-    const sub = v.kids.length > 1 ? `${v.kidNames}, ${v.centers}` : v.centers;
-    return (
-      <Link to={`/family/${v.family.id}`} className="item">
-        <div className="stack" style={{ gap: 4, flex: 1 }}>
-          <span className="name">{v.name}</span>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <span className="muted" style={{ fontSize: 15 }}>{sub}</span>
-            {v.openRequests[0] && <span className="hl">{v.openRequests[0].text}</span>}
-          </div>
-        </div>
-        <div className="count">
-          {st === "tried" ? (<><b className="amber" style={{ fontSize: 16 }}>Tried</b><span>{days} days</span></>)
-            : st === "never" ? (<><b className="muted" style={{ fontSize: 16 }}>New</b><span>{v.newestEnroll ? `since ${v.newestEnroll.slice(0, 7)}` : ""}</span></>)
-            : st === "snoozed" ? (<><b className="muted" style={{ fontSize: 16 }}>Snoozed</b><span>until {v.family.snoozeUntil}</span></>)
-            : (<><b className={st === "due" ? "red" : "green"}>{days}</b><span>{st === "due" ? "days" : ago(v.lastTalkedAt, now)}</span></>)}
-        </div>
-      </Link>
-    );
-  }
 }
 
-function Group({ title, count, subtitle, action, children }: { title: string; count: number; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
+function FamilyCard({ v }: { v: FamilyView }) {
+  const { now } = useData();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const days = daysSince(v.lastTalkedAt, now);
+  const st = v.status.state;
+  const note = lastNote(v);
+  const phone = formatPhone(v.family.phone);
+  const badge = st === "never" ? <span className="badge plain">New</span>
+    : st === "snoozed" ? <span className="badge plain">Snoozed</span>
+    : <span className={`badge ${dayTone(days)}`}>{days}d</span>;
+  const snooze = () => snoozeFamily(v.family.id, new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10))
+    .then(() => toast(`Snoozed ${v.name} for a week.`))
+    .catch((err) => { void report("error", "family.snooze", err); toast("Couldn't snooze.", true); });
   return (
-    <section className="stack">
-      <div className="row baseline">
-        <h2>{title}</h2>
-        <span className="muted" style={{ fontSize: 18 }}>{count}</span>
-        {subtitle && <span className="muted small">{subtitle}</span>}
-        <span className="spacer" />
-        {action}
+    <article className="card fcard">
+      <header className="row" style={{ alignItems: "flex-start", gap: 8 }}>
+        <div className="stack xs" style={{ flex: 1, minWidth: 0 }}>
+          <h2><Link to={`/family/${v.family.id}`}>{v.name}</Link></h2>
+          <p className="small muted">
+            {v.kids.length > 1 ? `${v.kidNames}, ${v.centers}` : v.centers}
+            {phone && <> · <span className="mono" style={{ fontSize: 13 }}>{phone}</span></>}
+          </p>
+        </div>
+        {badge}
+      </header>
+      <div className="stack xs">
+        {note ? (
+          <p className="small muted"><span style={{ color: "var(--ink)", fontWeight: 500, fontSize: 12 }}>{fmtDate(note.at)}:</span> {note.text.length > 140 ? `${note.text.slice(0, 140)}…` : note.text}</p>
+        ) : (
+          <p className="small muted">{st === "tried" ? "Tried, no answer yet." : "No notes yet."}</p>
+        )}
+        {v.openRequests[0] && <span><span className="req"><Icon name="flag" className="small" />{v.openRequests[0].text}</span></span>}
       </div>
-      <div className="sheet">{children}</div>
-    </section>
+      <footer>
+        <button className="btn ghost" onClick={() => navigate(`/family/${v.family.id}?log=1`)}><Icon name="call" />Call now</button>
+        {st !== "snoozed" && st !== "ok" && <button className="btn quiet" onClick={snooze}>Snooze 1w</button>}
+      </footer>
+    </article>
   );
 }
