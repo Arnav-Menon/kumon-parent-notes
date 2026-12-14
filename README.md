@@ -1,4 +1,6 @@
-# Kumon Parent Notes
+# Touchbase
+
+Parent call notes for the Natomas and Folsom Kumon centers (repo name: kumon-parent-notes).
 
 A notes app for the Natomas and Folsom Kumon centers. Staff call a family, write one note per child, and the app keeps the history. It lists families that haven't been talked to in 14 days in a Notifications tab, and uses AI to tag and summarize notes.
 

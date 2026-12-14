@@ -51,7 +51,7 @@ export function useNotifications() {
 export const Icon = ({ name, className = "" }: { name: string; className?: string }) => <span className={`icon ${className}`} aria-hidden="true">{name}</span>;
 
 function Brand() {
-  return <Link to="/" className="brand"><span className="mark"><Icon name="menu_book" /></span>Parent Notes</Link>;
+  return <Link to="/" className="brand"><img className="mark" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />Touchbase</Link>;
 }
 
 function TopBar() {
@@ -100,7 +100,7 @@ function Gate({ children }: { children: ReactNode }) {
       <section className="card pad stack" style={{ maxWidth: 448, width: "100%", margin: "0 auto", gap: 16 }}>
         <div className="stack">
           <span className="row label-sm muted" style={{ gap: 8 }}><span style={{ width: 8, height: 8, borderRadius: 9999, background: "var(--primary)" }} />Natomas &amp; Folsom centers</span>
-          <h1>{status === "no-access" ? "You're not on the staff list yet" : "Sign in to Parent Notes"}</h1>
+          <h1>{status === "no-access" ? "You're not on the staff list yet" : "Sign in to Touchbase"}</h1>
           {status === "signed-out" && <p className="muted small">Review call history, log quick notes, and keep track of follow-ups for Natomas and Folsom families.</p>}
           {status === "no-access" && <p className="muted small"><b>{email}</b> can't open the notes yet. Ask the center owner to add it in Settings, then reload this page.</p>}
           {status === "error" && <p className="muted small">The notes couldn't load: {error}</p>}

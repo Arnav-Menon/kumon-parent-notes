@@ -20,6 +20,8 @@ A calm, structured call ledger: chalk-white surfaces, 1px hairline borders, no h
 | error-container | `#FFDAD6` | 30+ day badge |
 | success-container | `#E6F4EC` | recently talked badge |
 
+Name and icon: **Touchbase**. The favicon (`web/public/favicon.svg`) is a white handset with a check on the cobalt square, also used as the top-bar mark; PNG sizes and `manifest.webmanifest` sit beside it for older browsers and phone home screens.
+
 Type: **Plus Jakarta Sans** (headings), **Instrument Sans** (body), **Source Code Pro** (numbers). Icons: Material Symbols Outlined.
 
 ## Screens (v2)
