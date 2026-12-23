@@ -5,7 +5,7 @@ import { CADENCE_DAYS_MAX, CADENCE_DAYS_MIN, importStudentsWorkbook, planSync, s
 import { auth, db } from "../lib/firebase.ts";
 import { ago, useData } from "../lib/data.tsx";
 import { report } from "../lib/report.ts";
-import { addStaff, saveSettings, writeSync } from "../lib/writes.ts";
+import { addStaff, saveSettings, setInstructors, writeSync } from "../lib/writes.ts";
 import { useToast } from "../components/Toast.tsx";
 
 export function Settings() {
@@ -24,7 +24,7 @@ export function Settings() {
 }
 
 function Staff() {
-  const { email } = useData();
+  const { email, instructors } = useData();
   const toast = useToast();
   const [list, setList] = useState<string[]>([]);
   const [add, setAdd] = useState("");
@@ -39,14 +39,26 @@ function Staff() {
   async function remove(e: string) {
     if (e === email) return;
     const next = list.filter((x) => x !== e);
-    try { await addStaff(next, email); setList(next); toast(`${e} removed.`); }
+    try { await setInstructors(instructors.filter((x) => x !== e), next, email); setList(next); toast(`${e} removed.`); }
     catch (err) { void report("error", "staff.remove", err); toast("Couldn't update the staff list.", true); }
+  }
+  async function toggleInstructor(e: string, on: boolean) {
+    const next = on ? [...new Set([...instructors, e])] : instructors.filter((x) => x !== e);
+    try { await setInstructors(next, list, email); toast(on ? `${e} now sees the instructor page.` : `${e} no longer sees the instructor page.`); }
+    catch (err) { void report("error", "staff.instructor", err); toast("Couldn't update the staff list.", true); }
   }
   return (
     <section className="stack" style={{ gap: 12 }}>
-      <h2>Staff who can sign in</h2>
+      <h2 className="md">Staff who can sign in</h2>
+      <p className="small muted">Instructors get the Instructor tab: a short list of families to call personally. {instructors.length ? "" : "Until someone is ticked, everyone sees it."}</p>
       <div className="list">
-        {list.map((e) => <div className="li" key={e} style={{ padding: "12px 24px" }}><span style={{ flex: 1 }}>{e}</span>{e !== email && <button className="btn ghost small" onClick={() => remove(e)}>Remove</button>}</div>)}
+        {list.map((e) => (
+          <div className="li" key={e} style={{ padding: "12px 24px" }}>
+            <span style={{ flex: 1 }}>{e}</span>
+            <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={instructors.includes(e)} onChange={(ev) => void toggleInstructor(e, ev.target.checked)} />Instructor</label>
+            {e !== email && <button className="btn ghost small" onClick={() => remove(e)}>Remove</button>}
+          </div>
+        ))}
       </div>
       <div className="row">
         <input className="input" placeholder="Google email address" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />

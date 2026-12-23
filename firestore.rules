@@ -53,7 +53,8 @@ service cloud.firestore {
     match /config/access {
       allow read: if isStaff();
       allow update: if isStaff()
-        && request.resource.data.keys().hasOnly(['allowedEmails', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasOnly(['allowedEmails', 'instructors', 'updatedAt', 'updatedBy'])
+        && (request.resource.data.get('instructors', []) is list && request.resource.data.get('instructors', []).size() <= 20)
         && request.resource.data.allowedEmails is list
         && request.resource.data.allowedEmails.size() <= 100
         && myEmail() in request.resource.data.allowedEmails
@@ -126,7 +127,8 @@ service cloud.firestore {
     function validCall(id) {
       let d = request.resource.data;
       return idMatches(id)
-        && d.keys().hasOnly(['id', 'familyId', 'studentIds', 'at', 'type', 'authorEmail', 'source', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'familyId', 'studentIds', 'at', 'type', 'authorEmail', 'source', 'flag', 'createdAt', 'updatedAt'])
+        && (d.get('flag', null) == null || (d.flag is string && d.flag.size() <= 500))
         && d.familyId is string
         && d.studentIds is list && d.studentIds.size() >= 1 && d.studentIds.size() <= 10
         && isIsoTime(d.at)
@@ -196,6 +198,20 @@ service cloud.firestore {
       allow write: if isStaff()
         && request.resource.data.keys().hasOnly(['text', 'basedOn', 'model', 'at', 'kind', 'scope', 'themes'])
         && request.resource.data.size() <= 7;
+    }
+
+    // The instructor's "handled" records for the shortlist. Kept as history: no edits or deletes.
+    match /reviews/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && idMatches(id)
+        && request.resource.data.keys().hasOnly(['id', 'familyId', 'at', 'by', 'note', 'createdAt', 'updatedAt'])
+        && request.resource.data.familyId is string
+        && isIsoTime(request.resource.data.at)
+        && request.resource.data.by == myEmail()
+        && request.resource.data.note is string && request.resource.data.note.size() <= 2000
+        && createdNow();
+      allow update, delete: if false;
     }
 
     // Each person's dismissed notifications (dismissed for a day).

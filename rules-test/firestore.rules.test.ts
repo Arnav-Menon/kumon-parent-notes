@@ -121,6 +121,18 @@ describe("records", () => {
     await assertFails(updateDoc(doc(d, "families/f1"), { cadenceId: 7, updatedAt: serverTimestamp() }));
   });
 
+  it("instructor shortlist: flags on calls, handled records, instructor list", async () => {
+    const d = db(STAFF);
+    await assertSucceeds(setDoc(doc(d, "calls/c9"), { ...call("c9"), flag: "Mom wants to talk to the instructor" }));
+    await assertFails(setDoc(doc(d, "calls/c8"), { ...call("c8"), flag: 42 }));
+    const review = { id: "v1", familyId: "f1", at: "2026-12-22T20:00:00.000Z", by: STAFF, note: "Called mom.", ...ts };
+    await assertSucceeds(setDoc(doc(d, "reviews/v1"), review));
+    await assertFails(setDoc(doc(d, "reviews/v2"), { ...review, id: "v2", by: OTHER }));
+    await assertFails(updateDoc(doc(d, "reviews/v1"), { note: "changed", updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(d, "config/access"), { allowedEmails: [STAFF, OTHER], instructors: [STAFF], updatedBy: STAFF, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(d, "config/access"), { allowedEmails: [STAFF, OTHER], instructors: "everyone", updatedBy: STAFF, updatedAt: serverTimestamp() }));
+  });
+
   it("dismissals are private to each person", async () => {
     await assertSucceeds(setDoc(doc(db(STAFF), `dismissals/${STAFF}`), { items: {} }));
     await assertFails(getDoc(doc(db(OTHER), `dismissals/${STAFF}`)));

@@ -88,12 +88,27 @@ export function NoteBoxes({ view, drafts, update, big = false }: { view: FamilyV
   );
 }
 
+/** "The instructor should call this family": null = not flagged, a string = flagged with this reason. */
+export function FlagBox({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  return (
+    <div className="stack" style={{ gap: 8, padding: 12, borderRadius: 6, background: value !== null ? "var(--error-container)" : "var(--container-low)" }}>
+      <label className="row small" style={{ gap: 8, fontWeight: 600 }}>
+        <input type="checkbox" checked={value !== null} onChange={(e) => onChange(e.target.checked ? "" : null)} />
+        The instructor should call this family
+      </label>
+      {value !== null && (
+        <input className="input" autoFocus placeholder="Why? For example: Mom wants to talk about cutting back to 3 days" value={value} maxLength={500} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </div>
+  );
+}
+
 /** Saves the call. Notes whose AI tags are missing or stale are tagged in the background afterwards. */
 export function useSaveCall(view: FamilyView) {
   const { email } = useData();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
-  async function save(type: CallType, drafts: Record<string, Draft>, at = new Date().toISOString()) {
+  async function save(type: CallType, drafts: Record<string, Draft>, at = new Date().toISOString(), flag: string | null = null) {
     setSaving(true);
     try {
       const notes = view.kids.map((k) => {
@@ -104,7 +119,7 @@ export function useSaveCall(view: FamilyView) {
       const requests = view.kids.flatMap((k) => (drafts[k.id]?.accepted ?? []).map((text) => ({ studentId: k.id, text })));
       const { noteIds } = await saveCall({
         familyId: view.family.id, studentIds: view.kids.map((k) => k.id), type, at, notes, requests,
-        existingCalls: view.calls, email,
+        existingCalls: view.calls, email, flag: flag === null ? null : flag.trim() || "Asked for a call from the instructor.",
       });
       toast(type === "no_answer" ? `Logged no answer for ${view.name}.` : `Saved the call with ${view.name}.`);
       for (const n of notes) {

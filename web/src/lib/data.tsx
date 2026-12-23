@@ -5,7 +5,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
 import {
   cadenceFor, DEFAULT_SETTINGS, familyStatus, overdueTone, summarizeCalls,
-  type AppSettings, type Cadence, type Call, type Center, type Family, type FamilyStatus, type Note, type ParentRequest, type Student,
+  type AppSettings, type Cadence, type InstructorReview, type Call, type Center, type Family, type FamilyStatus, type Note, type ParentRequest, type Student,
 } from "@parent-notes/shared";
 import { auth, db } from "./firebase.ts";
 import { report } from "./report.ts";
@@ -16,7 +16,9 @@ type Status = "loading" | "signed-out" | "no-access" | "ready" | "error";
 
 interface Raw {
   families: Family[]; students: Student[]; calls: Call[]; notes: Note[]; requests: ParentRequest[];
-  summaries: Summary[]; settings: AppSettings;
+  summaries: Summary[]; settings: AppSettings; reviews: InstructorReview[];
+  /** Emails of instructors (config/access.instructors). Empty = everyone sees the instructor page. */
+  instructors: string[];
 }
 
 export interface FamilyView {
@@ -42,6 +44,8 @@ interface Ctx extends Raw {
   error: string | null;
   user: User | null;
   email: string;
+  /** This person is an instructor (or no instructors are set yet). */
+  isInstructor: boolean;
   center: Center | "all";
   setCenter: (c: Center | "all") => void;
   views: FamilyView[];
@@ -56,7 +60,7 @@ export const useData = () => {
   return c;
 };
 
-const empty: Raw = { families: [], students: [], calls: [], notes: [], requests: [], summaries: [], settings: DEFAULT_SETTINGS };
+const empty: Raw = { families: [], students: [], calls: [], notes: [], requests: [], summaries: [], settings: DEFAULT_SETTINGS, reviews: [], instructors: [] };
 
 export function joinNames(names: string[]) {
   if (names.length <= 1) return names[0] ?? "";
@@ -109,7 +113,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
       if (cancelled) return;
       const seen = new Set<string>();
-      const need = ["families", "students", "calls", "notes", "requests", "summaries", "settings"];
+      const need = ["families", "students", "calls", "notes", "requests", "summaries", "settings", "reviews", "access"];
       const ready = (name: string) => {
         seen.add(name);
         if (need.every((n) => seen.has(n))) setStatus("ready");
@@ -126,7 +130,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
         }, onErr(name));
       unsubs = [
         sub("families", "families"), sub("students", "students"), sub("calls", "calls"), sub("notes", "notes"),
-        sub("requests", "requests"), sub("summaries", "summaries"),
+        sub("requests", "requests"), sub("summaries", "summaries"), sub("reviews", "reviews"),
+        onSnapshot(doc(db, "config/access"), (snap) => {
+          setRaw((r) => ({ ...r, instructors: ((snap.get("instructors") as string[] | undefined) ?? []).map((e) => e.toLowerCase()) }));
+          ready("access");
+        }, onErr("access")),
         onSnapshot(doc(db, "settings/app"), (snap) => {
           setRaw((r) => ({ ...r, settings: { ...DEFAULT_SETTINGS, ...(snap.data() as Partial<AppSettings> | undefined) } }));
           ready("settings");
@@ -174,6 +182,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const value: Ctx = {
     ...raw, ...derived, status, error, user, email: user?.email?.toLowerCase() ?? "", center, setCenter, now,
+    isInstructor: !raw.instructors.length || raw.instructors.includes(user?.email?.toLowerCase() ?? ""),
   };
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 }

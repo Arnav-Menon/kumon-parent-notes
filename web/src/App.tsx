@@ -12,6 +12,7 @@ import { Calling } from "./pages/Calling.tsx";
 import { Reminders } from "./pages/Reminders.tsx";
 import { Insights } from "./pages/Insights.tsx";
 import { Settings } from "./pages/Settings.tsx";
+import { Instructor, useShortlist } from "./pages/Instructor.tsx";
 
 export function App() {
   return (
@@ -28,6 +29,7 @@ export function App() {
                 <Route path="/reminders" element={<Reminders />} />
                 <Route path="/insights" element={<Insights />} />
                 <Route path="/settings" element={<Settings />} />
+                <Route path="/instructor" element={<Instructor />} />
                 <Route path="*" element={<Families />} />
               </Routes>
             </main>
@@ -66,7 +68,8 @@ function Brand() {
 }
 
 function TopBar() {
-  const { center, setCenter, email } = useData();
+  const { center, setCenter, email, isInstructor } = useData();
+  const shortlist = useShortlist().length;
   const reminders = useNotifications().filter((n) => n.kind !== "never").length + (useSheetSyncDue() != null ? 1 : 0);
   const onFamily = useLocation().pathname.startsWith("/family");
   return (
@@ -78,6 +81,7 @@ function TopBar() {
           <NavLink to="/calling">Calling</NavLink>
           <NavLink to="/reminders">Reminders {reminders > 0 && <span className="count-pill">{reminders}</span>}</NavLink>
           <NavLink to="/insights">Insights</NavLink>
+          {isInstructor && <NavLink to="/instructor">Instructor {shortlist > 0 && <span className="count-pill">{shortlist}</span>}</NavLink>}
         </nav>
         <div className="right">
           <label>

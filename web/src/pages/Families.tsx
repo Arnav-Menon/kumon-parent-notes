@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { CENTERS, formatPhone, type Center } from "@parent-notes/shared";
+import { CENTERS, formatPhone, recentConcern, type Center } from "@parent-notes/shared";
 import { Icon } from "../App.tsx";
 import { daysSince, fmtDate, toneFor, lastNote, useData, type FamilyView } from "../lib/data.tsx";
 import { snoozeFamily } from "../lib/writes.ts";
 import { report } from "../lib/report.ts";
 import { useToast } from "../components/Toast.tsx";
 
-type Tab = "due" | "never" | "recent";
+type Tab = "due" | "never" | "recent" | "concern";
 const PAGE = 6;
 
 export function Families() {
@@ -29,12 +29,14 @@ export function Families() {
     due: filtered.filter((v) => v.status.state === "due" || v.status.state === "tried").sort((a, b) => (a.lastTalkedAt ?? "").localeCompare(b.lastTalkedAt ?? "")),
     never: filtered.filter((v) => v.status.state === "never").sort((a, b) => (b.newestEnroll ?? "").localeCompare(a.newestEnroll ?? "")),
     recent: filtered.filter((v) => v.status.state === "ok" || v.status.state === "snoozed").sort((a, b) => (b.lastTalkedAt ?? "").localeCompare(a.lastTalkedAt ?? "")),
+    // Latest conversation about a child was tagged a concern by AI, whatever the call schedule says.
+    concern: filtered.filter((v) => recentConcern(v.notes)).sort((a, b) => (b.notes[0]?.at ?? "").localeCompare(a.notes[0]?.at ?? "")),
   };
   const dueCount = groups.due.length;
   const longest = groups.due[0] ? daysSince(groups.due[0].lastTalkedAt, now) : null;
   const list = groups[tab];
   const shown = showAll ? list : list.slice(0, PAGE);
-  const labels: Record<Tab, string> = { due: "Needs a call", never: "Not contacted yet", recent: "Talked to recently" };
+  const labels: Record<Tab, string> = { due: "Needs a call", never: "Not contacted yet", recent: "Talked to recently", concern: "Concerns" };
 
   if (!views.length) {
     return (
@@ -127,7 +129,10 @@ function FamilyCard({ v }: { v: FamilyView }) {
             {v.cadence.id !== settings.defaultCadenceId && <> · {v.cadence.name.toLowerCase()}</>}
           </p>
         </div>
-        {badge}
+        <div className="row" style={{ gap: 6 }}>
+          {recentConcern(v.notes) && <span className="badge red" style={{ fontFamily: "var(--body)", fontSize: 12 }}>Concern</span>}
+          {badge}
+        </div>
       </header>
       <div className="stack xs">
         {note ? (

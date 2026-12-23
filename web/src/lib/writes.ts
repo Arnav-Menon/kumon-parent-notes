@@ -23,6 +23,8 @@ export interface SaveCallInput {
   requests: { studentId: string; text: string }[];
   existingCalls: Pick<Call, "at" | "type">[];
   email: string;
+  /** Staff asking the instructor to call personally: the reason, or null. */
+  flag?: string | null;
 }
 
 /** One call for the family, one note per child, any accepted requests, and the family's clock. */
@@ -31,7 +33,7 @@ export async function saveCall(input: SaveCallInput) {
   const callId = newId("calls");
   batch.set(doc(db, "calls", callId), {
     id: callId, familyId: input.familyId, studentIds: input.studentIds, at: input.at, type: input.type,
-    authorEmail: input.email, source: "app", ...ts(),
+    authorEmail: input.email, source: "app", flag: input.flag?.trim().slice(0, 500) || null, ...ts(),
   });
   const noteIds: Record<string, string> = {};
   for (const n of input.notes) {
@@ -90,6 +92,17 @@ export async function saveSettings(settings: AppSettings, patch: Partial<AppSett
     sheetSyncedAt: next.sheetSyncedAt ?? null, sheetSyncedBy: next.sheetSyncedBy ?? null,
     templates: next.templates, updatedBy: email, updatedAt: serverTimestamp(),
   });
+}
+
+/** The instructor marks a family on the shortlist as handled, with what they did. */
+export async function addReview(familyId: string, note: string, email: string) {
+  const id = newId("reviews");
+  await setDoc(doc(db, "reviews", id), { id, familyId, at: new Date().toISOString(), by: email, note: note.trim().slice(0, 2000), ...ts() });
+}
+
+/** Instructors see the instructor page and its count; everyone else keeps the simpler app. */
+export async function setInstructors(instructors: string[], allowedEmails: string[], email: string) {
+  await updateDoc(doc(db, "config/access"), { allowedEmails, instructors, updatedBy: email, updatedAt: serverTimestamp() });
 }
 
 /** Put a family in a call-frequency group (null = the default group). */

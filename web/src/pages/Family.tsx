@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { callTypeLabel, formatPhone, isConversation, type CallType } from "@parent-notes/shared";
 import { summarize } from "../lib/ai.ts";
-import { authorName, daysSince, fmtDate, toneFor, useData, type FamilyView } from "../lib/data.tsx";
+import { ago, authorName, fmtDate, toneFor, useData, type FamilyView } from "../lib/data.tsx";
 import { Icon } from "../App.tsx";
 import { report } from "../lib/report.ts";
 import { closeRequest, saveSummary, setFamilyCadence, snoozeFamily } from "../lib/writes.ts";
-import { NoteBoxes, useCallDrafts, useSaveCall } from "../components/CallForm.tsx";
+import { FlagBox, NoteBoxes, useCallDrafts, useSaveCall } from "../components/CallForm.tsx";
 import { useToast } from "../components/Toast.tsx";
 
 export function FamilyPage() {
@@ -23,6 +23,7 @@ export function FamilyPage() {
       <Actions v={v} onLog={() => setLogging(true)} />
       <AiSummary v={v} />
       <OpenRequests v={v} />
+      <InstructorNotes v={v} />
       <History v={v} />
       {logging && <LogCallPanel v={v} onClose={() => setLogging(false)} />}
     </div>
@@ -40,7 +41,7 @@ export function FamilyHeader({ v }: { v: FamilyView }) {
       <div className="row wrap" style={{ gap: 8 }}>
         <span className="badge plain">{v.centers}</span>
         <span className={`badge ${st === "snoozed" ? "plain" : toneFor(v, now)}`}>
-          {v.lastTalkedAt ? `Last talked ${daysSince(v.lastTalkedAt, now)} days ago` : "Not contacted yet"}{st === "tried" ? ", tried since" : ""}
+          {v.lastTalkedAt ? `Last talked ${ago(v.lastTalkedAt, now)}` : "Not contacted yet"}{st === "tried" ? ", tried since" : ""}
         </span>
       </div>
       <div className="stack xs">
@@ -79,6 +80,29 @@ function Actions({ v, onLog }: { v: FamilyView; onLog: () => void }) {
       <span className="spacer" />
       <CadencePicker v={v} />
     </div>
+  );
+}
+
+/** What the instructor did about this family (from the instructor page). */
+function InstructorNotes({ v }: { v: FamilyView }) {
+  const { reviews } = useData();
+  const mine = reviews.filter((r) => r.familyId === v.family.id).sort((a, b) => b.at.localeCompare(a.at));
+  if (!mine.length) return null;
+  return (
+    <section className="stack">
+      <h2>Instructor follow-ups</h2>
+      <div className="list">
+        {mine.map((r) => (
+          <div className="li" key={r.id} style={{ alignItems: "flex-start", gap: 24 }}>
+            <div className="stack xs" style={{ width: 120, flexShrink: 0 }}>
+              <span className="mono" style={{ fontWeight: 600, fontSize: 14 }}>{fmtDate(r.at)}</span>
+              <span className="label-sm muted">{authorName(r.by)}</span>
+            </div>
+            <span style={{ flex: 1 }}>{r.note || "Marked handled."}</span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -182,6 +206,7 @@ function History({ v }: { v: FamilyView }) {
             </div>
             <div className="stack" style={{ flex: 1 }}>
               {!isConversation(c.type) && !notes.length && <span className="muted">Nobody picked up.</span>}
+              {c.flag && <div className="row wrap" style={{ gap: 8 }}><span className="badge red" style={{ fontFamily: "var(--body)", fontSize: 12 }}>Asked the instructor to call</span><span className="small">{c.flag}</span></div>}
               {notes.map((n) => (
                 <div key={n.id}>
                   {v.kids.length > 1 && <b>{kidName.get(n.studentId)} </b>}
@@ -203,6 +228,7 @@ const TYPES: [CallType, string][] = [["talked", "We talked"], ["in_person", "In 
 function LogCallPanel({ v, onClose }: { v: FamilyView; onClose: () => void }) {
   const [type, setType] = useState<CallType>("talked");
   const [when, setWhen] = useState<string | null>(null);
+  const [flag, setFlag] = useState<string | null>(null);
   const { drafts, update } = useCallDrafts(v);
   const { save, saving } = useSaveCall(v);
   const talked = isConversation(type);
@@ -213,7 +239,7 @@ function LogCallPanel({ v, onClose }: { v: FamilyView; onClose: () => void }) {
   }, [onClose]);
   async function submit() {
     const at = when ? new Date(when).toISOString() : new Date().toISOString();
-    if (await save(type, talked ? drafts : {}, at)) onClose();
+    if (await save(type, talked ? drafts : {}, at, flag)) onClose();
   }
   return (
     <>
@@ -231,6 +257,7 @@ function LogCallPanel({ v, onClose }: { v: FamilyView; onClose: () => void }) {
         {talked ? <NoteBoxes view={v} drafts={drafts} update={update} /> : (
           <p className="muted" style={{ margin: 0 }}>This is logged for the family. It doesn't restart the 14-day clock, so they stay on the list.</p>
         )}
+        <FlagBox value={flag} onChange={setFlag} />
         <span className="spacer" />
         {talked && <span className="muted small">Saving restarts the 14-day clock for this family. AI tags each note after you save.</span>}
         <button className="btn primary big" disabled={saving} onClick={() => void submit()}>{saving ? "Saving…" : talked ? "Save call" : `Log ${type === "no_answer" ? "no answer" : "message"}`}</button>

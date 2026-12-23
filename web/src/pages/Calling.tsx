@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatPhone } from "@parent-notes/shared";
-import { authorName, daysSince, fmtDate, toneFor, useData, type FamilyView } from "../lib/data.tsx";
+import { ago, authorName, daysSince, fmtDate, toneFor, useData, type FamilyView } from "../lib/data.tsx";
 import { Icon } from "../App.tsx";
-import { NoteBoxes, useCallDrafts, useSaveCall } from "../components/CallForm.tsx";
+import { FlagBox, NoteBoxes, useCallDrafts, useSaveCall } from "../components/CallForm.tsx";
 import { useToast } from "../components/Toast.tsx";
 
 /** Guided calling: one family at a time, due families first, then never-contacted (newest enrollments). */
@@ -41,6 +41,7 @@ function CallStep({ v, pos, total, upcoming, onSkip, onSaved, onStop }: { v: Fam
   const toast = useToast();
   const { drafts, update } = useCallDrafts(v);
   const { save, saving } = useSaveCall(v);
+  const [flag, setFlag] = useState<string | null>(null);
   const phone = formatPhone(v.family.phone);
   const days = daysSince(v.lastTalkedAt, now);
   const lastCall = v.calls.find((c) => c.type !== "no_answer" && c.type !== "left_message");
@@ -60,7 +61,7 @@ function CallStep({ v, pos, total, upcoming, onSkip, onSaved, onStop }: { v: Fam
         <header className="stack" style={{ gap: 16 }}>
           <div className="row wrap" style={{ gap: 8 }}>
             <span className="badge plain">{v.centers}</span>
-            <span className={`badge ${toneFor(v, now)}`}>{v.lastTalkedAt ? `Last talked ${days} days ago` : "Not contacted yet"}</span>
+            <span className={`badge ${toneFor(v, now)}`}>{v.lastTalkedAt ? `Last talked ${ago(v.lastTalkedAt, now)}` : "Not contacted yet"}</span>
             {v.kids.length > 1 && <><span className="spacer" /><span className="label-sm muted">{v.kidNames}</span></>}
           </div>
           <h1 className="display">{v.name}</h1>
@@ -86,9 +87,11 @@ function CallStep({ v, pos, total, upcoming, onSkip, onSaved, onStop }: { v: Fam
           <NoteBoxes view={v} drafts={drafts} update={update} />
         </div>
 
+        <FlagBox value={flag} onChange={setFlag} />
+
         <footer className="row wrap" style={{ gap: 8 }}>
-          <button className="btn primary big" style={{ flex: 1 }} disabled={saving} onClick={async () => (await save("talked", drafts)) && onSaved(false)}><Icon name="check_circle" />{saving ? "Saving…" : "They picked up"}</button>
-          <button className="btn big" style={{ flex: 1 }} disabled={saving} onClick={async () => (await save("no_answer", {})) && onSaved(false)}>No answer</button>
+          <button className="btn primary big" style={{ flex: 1 }} disabled={saving} onClick={async () => (await save("talked", drafts, undefined, flag)) && onSaved(false)}><Icon name="check_circle" />{saving ? "Saving…" : "They picked up"}</button>
+          <button className="btn big" style={{ flex: 1 }} disabled={saving} onClick={async () => (await save("no_answer", {}, undefined, flag)) && onSaved(false)}>No answer</button>
           <button className="btn ghost big" onClick={onSkip}>Skip</button>
         </footer>
       </article>

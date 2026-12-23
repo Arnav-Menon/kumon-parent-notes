@@ -52,6 +52,19 @@ export interface Call {
   type: CallType;
   authorEmail: string;
   source: Source;
+  /** Set when staff ask the instructor to call this family personally: their reason. */
+  flag?: string | null;
+}
+
+/** The instructor's record of having dealt with a family on the shortlist. */
+export interface InstructorReview {
+  id: string;
+  familyId: string;
+  /** ISO; anything raised before this is considered handled. */
+  at: string;
+  by: string;
+  /** What the instructor did, e.g. "Called mom, cut math to 5 pages a day." */
+  note: string;
 }
 
 export interface NoteAi {
