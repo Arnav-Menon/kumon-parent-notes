@@ -4,8 +4,8 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { collection, doc, getDoc, onSnapshot } from "firebase/firestore";
 import {
-  DEFAULT_SETTINGS, familyStatus, summarizeCalls,
-  type AppSettings, type Call, type Center, type Family, type FamilyStatus, type Note, type ParentRequest, type Student,
+  cadenceFor, DEFAULT_SETTINGS, familyStatus, overdueTone, summarizeCalls,
+  type AppSettings, type Cadence, type Call, type Center, type Family, type FamilyStatus, type Note, type ParentRequest, type Student,
 } from "@parent-notes/shared";
 import { auth, db } from "./firebase.ts";
 import { report } from "./report.ts";
@@ -26,6 +26,8 @@ export interface FamilyView {
   kidNames: string;
   centers: string;
   status: FamilyStatus;
+  /** The family's call-frequency group (default group if none picked). */
+  cadence: Cadence;
   lastTalkedAt: string | null;
   lastAttemptAt: string | null;
   trailingNoAnswers: number;
@@ -152,12 +154,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const calls = (callsBy.get(family.id) ?? []).sort((a, b) => b.at.localeCompare(a.at));
       const s = summarizeCalls(calls);
       const lastNames = [...new Set(kids.map((k) => k.last).filter(Boolean))];
+      const cadence = cadenceFor(raw.settings, family.cadenceId);
       const name = kids.length === 1 ? `${kids[0].first} ${kids[0].last}`.trim() : `${lastNames.join(" and ")} family`;
       views.push({
         family, kids, name,
         kidNames: joinNames(kids.map((k) => k.first)),
         centers: [...new Set(kids.map((k) => k.center))].join(" and "),
-        status: familyStatus({ ...s, snoozeUntil: family.snoozeUntil }, now, raw.settings.cadenceDays),
+        status: familyStatus({ ...s, snoozeUntil: family.snoozeUntil }, now, cadence.days),
+        cadence,
         lastTalkedAt: s.lastTalkedAt, lastAttemptAt: s.lastAttemptAt, trailingNoAnswers: s.trailingNoAnswers,
         calls,
         notes: (notesBy.get(family.id) ?? []).sort((a, b) => b.at.localeCompare(a.at)),
@@ -187,13 +191,8 @@ export function ago(iso: string | null, now: Date) {
   return `${d} days ago`;
 }
 
-/** Badge tone for "days since last talk": red 30+, amber 14-29 (due), green otherwise. */
-export function dayTone(days: number | null, dueAfter = 14): "red" | "amber" | "green" | "plain" {
-  if (days == null) return "plain";
-  if (days >= 30) return "red";
-  if (days >= dueAfter) return "amber";
-  return "green";
-}
+/** Badge tone for a family's "days since last talk", relative to its call-frequency group. */
+export const toneFor = (v: FamilyView, now: Date) => overdueTone(daysSince(v.lastTalkedAt, now), v.cadence.days);
 
 /** The most recent note with text, for one-line previews. */
 export function lastNote(v: FamilyView) {

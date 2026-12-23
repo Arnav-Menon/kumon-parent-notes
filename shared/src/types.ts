@@ -26,6 +26,8 @@ export interface Family {
   /** Denormalized from calls by summarizeCalls(); kept so the list can sort without loading every call. */
   lastTalkedAt: string | null;
   lastAttemptAt: string | null;
+  /** Which call-frequency group the family is in (AppSettings.cadences); missing/unknown = the default group. */
+  cadenceId?: string | null;
 }
 
 export interface Student {
@@ -92,16 +94,51 @@ export interface Template {
   text: string;
 }
 
+/** A call-frequency group, e.g. "Every 2 weeks" = 14 days. Staff can add, rename and remove these. */
+export interface Cadence {
+  id: string;
+  name: string;
+  days: number;
+}
+
+export const CADENCE_DAYS_MIN = 3;
+export const CADENCE_DAYS_MAX = 120;
+
 export interface AppSettings {
+  /** Days for the default group. Kept in step with the default cadence; also the Insights "reach" window. */
   cadenceDays: number;
+  cadences: Cadence[];
+  defaultCadenceId: string;
+  /** When someone last re-synced the Students sheet (ISO), and who. */
+  sheetSyncedAt: string | null;
+  sheetSyncedBy: string | null;
   templates: Template[];
 }
 
+export const DEFAULT_CADENCES: Cadence[] = [
+  { id: "weekly", name: "Every week", days: 7 },
+  { id: "biweekly", name: "Every 2 weeks", days: 14 },
+  { id: "monthly", name: "Every month", days: 30 },
+  { id: "quarterly", name: "Every 3 months", days: 90 },
+];
+
 export const DEFAULT_SETTINGS: AppSettings = {
   cadenceDays: 14,
+  cadences: DEFAULT_CADENCES,
+  defaultCadenceId: "biweekly",
+  sheetSyncedAt: null,
+  sheetSyncedBy: null,
   templates: [
     { id: "all-good", name: "All good", text: "Parent is happy with the amount and difficulty of work. No concerns." },
     { id: "concern", name: "Concern", text: "Concern: \nAgreed next step: " },
     { id: "request", name: "Parent request", text: "Parent asked for: " },
   ],
 };
+
+/** The family's group, falling back to the default (and to cadenceDays if the list is somehow empty). */
+export function cadenceFor(settings: Pick<AppSettings, "cadences" | "defaultCadenceId" | "cadenceDays">, cadenceId?: string | null): Cadence {
+  const list = settings.cadences?.length ? settings.cadences : DEFAULT_CADENCES;
+  return list.find((c) => c.id === cadenceId)
+    ?? list.find((c) => c.id === settings.defaultCadenceId)
+    ?? { id: "default", name: `Every ${settings.cadenceDays} days`, days: settings.cadenceDays };
+}

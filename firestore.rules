@@ -65,9 +65,16 @@ service cloud.firestore {
     match /settings/app {
       allow read: if isStaff();
       allow create, update: if isStaff()
-        && request.resource.data.keys().hasOnly(['cadenceDays', 'templates', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasOnly(['cadenceDays', 'cadences', 'defaultCadenceId', 'sheetSyncedAt', 'sheetSyncedBy', 'templates', 'updatedAt', 'updatedBy'])
         && request.resource.data.cadenceDays is int
-        && request.resource.data.cadenceDays >= 7 && request.resource.data.cadenceDays <= 60
+        && request.resource.data.cadenceDays >= 3 && request.resource.data.cadenceDays <= 120
+        // Call-frequency groups: [{id, name, days}], edited in Settings.
+        && (!('cadences' in request.resource.data) || (request.resource.data.cadences is list
+              && request.resource.data.cadences.size() >= 1 && request.resource.data.cadences.size() <= 20))
+        && (!('defaultCadenceId' in request.resource.data) || (request.resource.data.defaultCadenceId is string
+              && request.resource.data.defaultCadenceId.size() <= 40))
+        && isIsoTimeOrNull(request.resource.data.get('sheetSyncedAt', null))
+        && (request.resource.data.get('sheetSyncedBy', null) == null || request.resource.data.sheetSyncedBy is string)
         && request.resource.data.templates is list
         && request.resource.data.templates.size() <= 50
         && request.resource.data.updatedBy == myEmail()
@@ -78,7 +85,8 @@ service cloud.firestore {
     function validFamily(id) {
       let d = request.resource.data;
       return idMatches(id)
-        && d.keys().hasOnly(['id', 'phone', 'email', 'centers', 'snoozeUntil', 'lastTalkedAt', 'lastAttemptAt', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'phone', 'email', 'centers', 'snoozeUntil', 'lastTalkedAt', 'lastAttemptAt', 'cadenceId', 'createdAt', 'updatedAt'])
+        && (d.get('cadenceId', null) == null || (d.cadenceId is string && d.cadenceId.size() <= 40))
         && (d.phone == null || (d.phone is string && d.phone.matches('^\\+1[0-9]{10}$')))
         && (d.email == null || (d.email is string && d.email.size() <= 200))
         && d.centers is list && d.centers.size() >= 1 && d.centers.size() <= 2

@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { HashRouter, Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { GoogleAuthProvider, signInWithCredential, signInWithPopup, signOut } from "firebase/auth";
-import { buildNotifications, CENTERS, type Center } from "@parent-notes/shared";
+import { buildNotifications, cadenceFor, CENTERS, type Center } from "@parent-notes/shared";
 import { auth, DEMO, googleProvider } from "./lib/firebase.ts";
 import { DataProvider, useData } from "./lib/data.tsx";
 import { report } from "./lib/report.ts";
@@ -45,7 +45,18 @@ export function useNotifications() {
     students: d.views.flatMap((v) => v.kids),
     calls: d.calls, notes: d.notes, requests: d.requests,
     now: d.now, cadenceDays: d.settings.cadenceDays,
-  }), [d.views, d.calls, d.notes, d.requests, d.now, d.settings.cadenceDays]);
+    cadenceDaysFor: (f) => cadenceFor(d.settings, f.cadenceId).days,
+  }), [d.views, d.calls, d.notes, d.requests, d.now, d.settings]);
+}
+
+/** Days since the Students sheet was last synced, if a weekly sync is due (null when it isn't). */
+export const SHEET_SYNC_DAYS = 7;
+export function useSheetSyncDue(): number | null {
+  const { settings, students, now } = useData();
+  if (!students.length) return null; // nothing imported yet: Families already says to import
+  const last = settings.sheetSyncedAt ?? null;
+  const days = last ? Math.floor((now.getTime() - Date.parse(last)) / 86_400_000) : Infinity;
+  return days >= SHEET_SYNC_DAYS ? days : null;
 }
 
 export const Icon = ({ name, className = "" }: { name: string; className?: string }) => <span className={`icon ${className}`} aria-hidden="true">{name}</span>;
@@ -56,7 +67,7 @@ function Brand() {
 
 function TopBar() {
   const { center, setCenter, email } = useData();
-  const reminders = useNotifications().filter((n) => n.kind !== "never").length;
+  const reminders = useNotifications().filter((n) => n.kind !== "never").length + (useSheetSyncDue() != null ? 1 : 0);
   const onFamily = useLocation().pathname.startsWith("/family");
   return (
     <header className="topbar">

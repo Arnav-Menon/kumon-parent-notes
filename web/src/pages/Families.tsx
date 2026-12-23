@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CENTERS, formatPhone, type Center } from "@parent-notes/shared";
 import { Icon } from "../App.tsx";
-import { daysSince, dayTone, fmtDate, lastNote, useData, type FamilyView } from "../lib/data.tsx";
+import { daysSince, fmtDate, toneFor, lastNote, useData, type FamilyView } from "../lib/data.tsx";
 import { snoozeFamily } from "../lib/writes.ts";
 import { report } from "../lib/report.ts";
 import { useToast } from "../components/Toast.tsx";
@@ -103,7 +103,7 @@ export function Families() {
 }
 
 function FamilyCard({ v }: { v: FamilyView }) {
-  const { now } = useData();
+  const { now, settings } = useData();
   const toast = useToast();
   const navigate = useNavigate();
   const days = daysSince(v.lastTalkedAt, now);
@@ -112,7 +112,7 @@ function FamilyCard({ v }: { v: FamilyView }) {
   const phone = formatPhone(v.family.phone);
   const badge = st === "never" ? <span className="badge plain">New</span>
     : st === "snoozed" ? <span className="badge plain">Snoozed</span>
-    : <span className={`badge ${dayTone(days)}`}>{days}d</span>;
+    : <span className={`badge ${toneFor(v, now)}`}>{days}d</span>;
   const snooze = () => snoozeFamily(v.family.id, new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10))
     .then(() => toast(`Snoozed ${v.name} for a week.`))
     .catch((err) => { void report("error", "family.snooze", err); toast("Couldn't snooze.", true); });
@@ -124,6 +124,7 @@ function FamilyCard({ v }: { v: FamilyView }) {
           <p className="small muted">
             {v.kids.length > 1 ? `${v.kidNames}, ${v.centers}` : v.centers}
             {phone && <> · <span className="mono" style={{ fontSize: 13 }}>{phone}</span></>}
+            {v.cadence.id !== settings.defaultCadenceId && <> · {v.cadence.name.toLowerCase()}</>}
           </p>
         </div>
         {badge}

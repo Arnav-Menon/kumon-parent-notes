@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatPhone } from "@parent-notes/shared";
-import { authorName, daysSince, dayTone, fmtDate, useData, type FamilyView } from "../lib/data.tsx";
+import { authorName, daysSince, fmtDate, toneFor, useData, type FamilyView } from "../lib/data.tsx";
 import { Icon } from "../App.tsx";
 import { NoteBoxes, useCallDrafts, useSaveCall } from "../components/CallForm.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -60,7 +60,7 @@ function CallStep({ v, pos, total, upcoming, onSkip, onSaved, onStop }: { v: Fam
         <header className="stack" style={{ gap: 16 }}>
           <div className="row wrap" style={{ gap: 8 }}>
             <span className="badge plain">{v.centers}</span>
-            <span className={`badge ${dayTone(days)}`}>{v.lastTalkedAt ? `Last talked ${days} days ago` : "Not contacted yet"}</span>
+            <span className={`badge ${toneFor(v, now)}`}>{v.lastTalkedAt ? `Last talked ${days} days ago` : "Not contacted yet"}</span>
             {v.kids.length > 1 && <><span className="spacer" /><span className="label-sm muted">{v.kidNames}</span></>}
           </div>
           <h1 className="display">{v.name}</h1>

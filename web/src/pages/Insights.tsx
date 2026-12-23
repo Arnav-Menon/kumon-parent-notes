@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { DAY_MS, TAGS, isConversation, isTag } from "@parent-notes/shared";
 import { digest, tagNote } from "../lib/ai.ts";
-import { daysSince, useData } from "../lib/data.tsx";
+import { toneFor, useData } from "../lib/data.tsx";
 import { addAiToNote, saveSummary } from "../lib/writes.ts";
 import { report } from "../lib/report.ts";
 import { Icon } from "../App.tsx";
@@ -67,7 +67,7 @@ export function Insights() {
   }
   const monthKey = now.toISOString().slice(0, 7);
   const notesThisMonth = myNotes.filter((n) => n.text.trim() && n.at.startsWith(monthKey)).length;
-  const overdue = views.filter((v) => (v.status.state === "due" || v.status.state === "tried") && (daysSince(v.lastTalkedAt, now) ?? 0) >= 30).length;
+  const overdue = views.filter((v) => (v.status.state === "due" || v.status.state === "tried") && toneFor(v, now) === "red").length;
   const reach = views.length ? Math.round((current / views.length) * 1000) / 10 : 0;
   const shortMonth = now.toLocaleDateString("en-US", { month: "short" });
 
@@ -81,7 +81,7 @@ export function Insights() {
         <div className="grid3">
           <div className="card kpi"><span className="label-sm muted">{settings.cadenceDays}-day family reach</span><b>{reach}%</b></div>
           <div className="card kpi"><span className="label-sm muted">Notes logged in {shortMonth}</span><b>{notesThisMonth}</b></div>
-          <div className="card kpi"><span className="label-sm muted">Overdue 30+ days</span><b className={overdue ? "red" : ""}>{overdue} {overdue === 1 ? "family" : "families"}</b></div>
+          <div className="card kpi"><span className="label-sm muted">Overdue by 2+ weeks</span><b className={overdue ? "red" : ""}>{overdue} {overdue === 1 ? "family" : "families"}</b></div>
         </div>
       </section>
 

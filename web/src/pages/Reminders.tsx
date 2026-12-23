@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import type { AppNotification } from "@parent-notes/shared";
-import { Icon, useNotifications } from "../App.tsx";
-import { lastNote, useData } from "../lib/data.tsx";
+import { Icon, useNotifications, useSheetSyncDue } from "../App.tsx";
+import { lastNote, toneFor, useData } from "../lib/data.tsx";
 import { snoozeFamily } from "../lib/writes.ts";
 import { report } from "../lib/report.ts";
 import { useToast } from "../components/Toast.tsx";
@@ -10,17 +10,19 @@ type Group = { title: string; tone: "red" | "amber" | "plain"; items: AppNotific
 
 export function Reminders() {
   const items = useNotifications();
-  const { viewById, requests, students } = useData();
+  const { viewById, requests, students, now, settings } = useData();
   const toast = useToast();
   const studentName = new Map(students.map((s) => [s.id, `${s.first} ${s.last}`.trim()]));
   const reqText = new Map(requests.map((r) => [`request:${r.id}`, r.text]));
   const never = items.filter((n) => n.kind === "never").length;
   const days = (n: AppNotification) => viewById.get(n.familyId)?.status.daysSinceTalked ?? 0;
   const due = items.filter((n) => n.kind === "due");
+  const syncDays = useSheetSyncDue();
+  const red = (n: AppNotification) => { const v = viewById.get(n.familyId); return !!v && toneFor(v, now) === "red"; };
 
   const groups: Group[] = [
-    { title: "Overdue (30+ days)", tone: "red", items: due.filter((n) => days(n) >= 30) },
-    { title: "Time for a call", tone: "amber", items: due.filter((n) => days(n) < 30) },
+    { title: "Overdue by 2+ weeks", tone: "red", items: due.filter((n) => red(n)) },
+    { title: "Time for a call", tone: "amber", items: due.filter((n) => !red(n)) },
     { title: "Parents waiting on something", tone: "amber", items: items.filter((n) => n.kind === "request") },
     { title: "Worth a different approach", tone: "plain", items: items.filter((n) => n.kind === "no_answer_streak" || n.kind === "concern_streak") },
   ];
@@ -40,7 +42,11 @@ export function Reminders() {
     }
   }
   function when(n: AppNotification) {
-    if (n.kind === "due") return `${days(n)} days ago`;
+    if (n.kind === "due") {
+      const v = viewById.get(n.familyId);
+      // Name the group when it isn't the default, so "10 days ago" makes sense for a weekly family.
+      return v && v.cadence.id !== settings.defaultCadenceId ? `${days(n)} days ago, ${v.cadence.name.toLowerCase()}` : `${days(n)} days ago`;
+    }
     if (n.kind === "request") return `open ${n.count} days`;
     return null;
   }
@@ -58,7 +64,18 @@ export function Reminders() {
         {(due.length > 0 || never > 0) && <Link className="btn primary" to="/calling"><Icon name="call" />Call due list</Link>}
       </section>
 
-      {groups.every((g) => !g.items.length) && <p>Nothing needs attention right now.</p>}
+      {syncDays != null && (
+        <section className="card pad-md row wrap" style={{ gap: 12, background: "var(--accent-container)", color: "var(--on-accent-container)" }}>
+          <Icon name="sync" />
+          <span style={{ flex: 1, minWidth: 220 }}>
+            <b>Time to sync the Students sheet.</b>{" "}
+            {Number.isFinite(syncDays) ? `It was last synced ${syncDays} days ago.` : "It hasn't been synced since the first import."} New families only show up here after a sync.
+          </span>
+          <Link className="btn primary small" to="/settings">Sync the sheet</Link>
+        </section>
+      )}
+
+      {syncDays == null && groups.every((g) => !g.items.length) && <p>Nothing needs attention right now.</p>}
 
       {groups.map((g) => g.items.length > 0 && (
         <section className="stack" key={g.title}>

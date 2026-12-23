@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { callTypeLabel, formatPhone, isConversation, type CallType } from "@parent-notes/shared";
 import { summarize } from "../lib/ai.ts";
-import { authorName, daysSince, dayTone, fmtDate, useData, type FamilyView } from "../lib/data.tsx";
+import { authorName, daysSince, fmtDate, toneFor, useData, type FamilyView } from "../lib/data.tsx";
 import { Icon } from "../App.tsx";
 import { report } from "../lib/report.ts";
-import { closeRequest, saveSummary, snoozeFamily } from "../lib/writes.ts";
+import { closeRequest, saveSummary, setFamilyCadence, snoozeFamily } from "../lib/writes.ts";
 import { NoteBoxes, useCallDrafts, useSaveCall } from "../components/CallForm.tsx";
 import { useToast } from "../components/Toast.tsx";
 
@@ -39,7 +39,7 @@ export function FamilyHeader({ v }: { v: FamilyView }) {
       <Link to="/" className="small row" style={{ gap: 4 }}><Icon name="arrow_back" className="small" />Families</Link>
       <div className="row wrap" style={{ gap: 8 }}>
         <span className="badge plain">{v.centers}</span>
-        <span className={`badge ${st === "snoozed" ? "plain" : dayTone(daysSince(v.lastTalkedAt, now))}`}>
+        <span className={`badge ${st === "snoozed" ? "plain" : toneFor(v, now)}`}>
           {v.lastTalkedAt ? `Last talked ${daysSince(v.lastTalkedAt, now)} days ago` : "Not contacted yet"}{st === "tried" ? ", tried since" : ""}
         </span>
       </div>
@@ -76,7 +76,29 @@ function Actions({ v, onLog }: { v: FamilyView; onLog: () => void }) {
         <><label className="muted" htmlFor="snooze">No reminders until</label><input id="snooze" type="date" className="input" style={{ width: 170 }} value={until} onChange={(e) => setUntil(e.target.value)} />
           <button className="btn" onClick={() => snooze(until)}>Snooze</button><button className="btn ghost" onClick={() => setPicking(false)}>Cancel</button></>
       ) : <button className="btn" onClick={() => setPicking(true)}>Snooze</button>}
+      <span className="spacer" />
+      <CadencePicker v={v} />
     </div>
+  );
+}
+
+function CadencePicker({ v }: { v: FamilyView }) {
+  const { settings } = useData();
+  const toast = useToast();
+  const def = settings.cadences.find((c) => c.id === settings.defaultCadenceId);
+  // "" = the default group, so the family follows the default if it's changed later.
+  const value = v.family.cadenceId && settings.cadences.some((c) => c.id === v.family.cadenceId) ? v.family.cadenceId : "";
+  const change = (id: string) => setFamilyCadence(v.family.id, id || null)
+    .then(() => toast(`${v.name}: call ${(settings.cadences.find((c) => c.id === id) ?? def)?.name.toLowerCase() ?? "on the default schedule"}.`))
+    .catch((err) => { void report("error", "family.cadence", err); toast("Couldn't change how often to call.", true); });
+  return (
+    <label className="row small" style={{ gap: 8 }}>
+      <span className="muted">Call</span>
+      <select className="input" style={{ width: "auto", padding: "6px 10px" }} value={value} onChange={(e) => void change(e.target.value)}>
+        <option value="">{def ? `${def.name.toLowerCase()} (default)` : "default"}</option>
+        {settings.cadences.filter((c) => c.id !== settings.defaultCadenceId).map((c) => <option key={c.id} value={c.id}>{c.name.toLowerCase()}</option>)}
+      </select>
+    </label>
   );
 }
 

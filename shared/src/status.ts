@@ -86,6 +86,8 @@ export interface NotificationInput {
   requests: ParentRequest[];
   now: Date;
   cadenceDays: number;
+  /** Per-family follow-up days (call-frequency groups). Defaults to cadenceDays for everyone. */
+  cadenceDaysFor?: (f: Family) => number;
   /** Open requests older than this show up. Default 7. */
   requestAgeDays?: number;
   /** No-answers in a row to flag. Default 3. */
@@ -113,7 +115,7 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
     const calls = callsByFamily.get(f.id) ?? [];
     const summary = summarizeCalls(calls);
     // Trust the calls over the denormalized fields when both are present.
-    const st = familyStatus({ ...summary, snoozeUntil: f.snoozeUntil }, now, cadenceDays);
+    const st = familyStatus({ ...summary, snoozeUntil: f.snoozeUntil }, now, input.cadenceDaysFor?.(f) ?? cadenceDays);
     if (st.state === "snoozed") continue;
     if (st.state === "never") {
       out.push({ id: `never:${f.id}`, kind: "never", familyId: f.id, since: null, count: summary.trailingNoAnswers });
@@ -161,6 +163,19 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || (a.since ?? "").localeCompare(b.since ?? ""),
   );
 }
+
+/**
+ * Badge tone for days since the last real conversation, relative to the family's group:
+ * green before it's due, amber once due, red once it's more than two weeks past due.
+ */
+export function overdueTone(days: number | null, cadenceDays: number): "red" | "amber" | "green" | "plain" {
+  if (days == null) return "plain";
+  if (days >= cadenceDays + OVERDUE_GRACE_DAYS) return "red";
+  if (days >= cadenceDays) return "amber";
+  return "green";
+}
+/** A family is "well overdue" this many days past its due date (2 weeks + 2: 30 days for the 14-day group). */
+export const OVERDUE_GRACE_DAYS = 16;
 
 /** Coverage: share of active families with a real conversation within `cadenceDays` of `now`. */
 export function coverage(families: Pick<Family, "id" | "lastTalkedAt">[], activeFamilyIds: Set<string>, now: Date, cadenceDays: number) {

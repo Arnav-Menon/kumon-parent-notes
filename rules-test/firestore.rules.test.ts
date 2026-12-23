@@ -103,10 +103,22 @@ describe("records", () => {
     await assertSucceeds(updateDoc(doc(d, "requests/r1"), { status: "done", closedAt: "2026-12-02T20:00:00.000Z", closedBy: STAFF, updatedAt: serverTimestamp() }));
   });
 
-  it("settings cadence stays within 7–60 days", async () => {
+  it("settings: frequency groups and sync time", async () => {
     const d = db(STAFF);
+    const cadences = [{ id: "weekly", name: "Every week", days: 7 }, { id: "biweekly", name: "Every 2 weeks", days: 14 }];
     await assertSucceeds(setDoc(doc(d, "settings/app"), { cadenceDays: 14, templates: [], updatedBy: STAFF, updatedAt: serverTimestamp() }));
     await assertFails(setDoc(doc(d, "settings/app"), { cadenceDays: 2, templates: [], updatedBy: STAFF, updatedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(d, "settings/app"), { cadenceDays: 14, cadences, defaultCadenceId: "biweekly", sheetSyncedAt: "2026-12-20T20:00:00.000Z", sheetSyncedBy: STAFF, templates: [], updatedBy: STAFF, updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(d, "settings/app"), { cadenceDays: 14, cadences: [], templates: [], updatedBy: STAFF, updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(d, "settings/app"), { cadenceDays: 14, sheetSyncedAt: "last week", templates: [], updatedBy: STAFF, updatedAt: serverTimestamp() }));
+  });
+
+  it("families can be put in a frequency group", async () => {
+    const d = db(STAFF);
+    await assertSucceeds(setDoc(doc(d, "families/f1"), family()));
+    await assertSucceeds(updateDoc(doc(d, "families/f1"), { cadenceId: "weekly", updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(d, "families/f1"), { cadenceId: null, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(d, "families/f1"), { cadenceId: 7, updatedAt: serverTimestamp() }));
   });
 
   it("dismissals are private to each person", async () => {

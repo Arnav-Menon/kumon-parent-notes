@@ -1,6 +1,6 @@
 // Every Firestore write the app makes. Shapes match firestore.rules exactly.
 import { collection, doc, serverTimestamp, setDoc, updateDoc, writeBatch, type WriteBatch } from "firebase/firestore";
-import { summarizeCalls, type Call, type CallType, type ImportResult } from "@parent-notes/shared";
+import { cadenceFor, summarizeCalls, type AppSettings, type Call, type CallType, type SyncPlan } from "@parent-notes/shared";
 import { db } from "./firebase.ts";
 import type { TagResult } from "./ai.ts";
 
@@ -81,14 +81,35 @@ export async function addStaff(emails: string[], email: string) {
   await updateDoc(doc(db, "config/access"), { allowedEmails: emails, updatedBy: email, updatedAt: serverTimestamp() });
 }
 
-/** Write an import, creating only records that don't exist yet. Returns how many were written. */
-export async function writeImport(res: ImportResult, existing: { families: Set<string>; students: Set<string>; calls: Set<string>; notes: Set<string> }, onProgress?: (done: number, total: number) => void) {
+/** Settings are one document; always write it whole so the rules can check every field. */
+export async function saveSettings(settings: AppSettings, patch: Partial<AppSettings>, email: string) {
+  const next = { ...settings, ...patch };
+  const def = cadenceFor(next, next.defaultCadenceId);
+  await setDoc(doc(db, "settings/app"), {
+    cadenceDays: def.days, cadences: next.cadences, defaultCadenceId: def.id,
+    sheetSyncedAt: next.sheetSyncedAt ?? null, sheetSyncedBy: next.sheetSyncedBy ?? null,
+    templates: next.templates, updatedBy: email, updatedAt: serverTimestamp(),
+  });
+}
+
+/** Put a family in a call-frequency group (null = the default group). */
+export async function setFamilyCadence(familyId: string, cadenceId: string | null) {
+  await updateDoc(doc(db, "families", familyId), { cadenceId, updatedAt: serverTimestamp() });
+}
+
+/** Apply a sheet sync. Archiving students who left is optional and only happens if asked. */
+export async function writeSync(plan: SyncPlan, archiveLeft: boolean, onProgress?: (done: number, total: number) => void) {
   const ops: ((b: WriteBatch) => void)[] = [];
-  for (const f of res.families) if (!existing.families.has(f.id)) ops.push((b) => b.set(doc(db, "families", f.id), { ...f, ...ts() }));
-  for (const s of res.students) if (!existing.students.has(s.id)) ops.push((b) => b.set(doc(db, "students", s.id), { ...s, ...ts() }));
-  for (const c of res.calls) if (!existing.calls.has(c.id)) ops.push((b) => b.set(doc(db, "calls", c.id), { ...c, ...ts() }));
-  for (const n of res.notes) if (!existing.notes.has(n.id)) ops.push((b) => b.set(doc(db, "notes", n.id), { ...n, ...ts() }));
+  const up = { updatedAt: serverTimestamp() };
   // Families first, so students never point at a family that isn't written yet.
+  for (const f of plan.newFamilies) ops.push((b) => b.set(doc(db, "families", f.id), { ...f, ...ts() }));
+  for (const c of plan.contactChanges) ops.push((b) => b.update(doc(db, "families", c.id), { phone: c.phone, email: c.email, ...up }));
+  for (const st of plan.newStudents) ops.push((b) => b.set(doc(db, "students", st.id), { ...st, ...ts() }));
+  for (const st of plan.returning) ops.push((b) => b.update(doc(db, "students", st.id), { status: "active", ...up }));
+  for (const d of plan.detailChanges) ops.push((b) => b.update(doc(db, "students", d.id), { ...d.changes, ...up }));
+  if (archiveLeft) for (const st of plan.left) ops.push((b) => b.update(doc(db, "students", st.id), { status: "archived", ...up }));
+  for (const c of plan.newCalls) ops.push((b) => b.set(doc(db, "calls", c.id), { ...c, ...ts() }));
+  for (const n of plan.newNotes) ops.push((b) => b.set(doc(db, "notes", n.id), { ...n, ...ts() }));
   for (let i = 0; i < ops.length; i += 400) {
     const b = writeBatch(db);
     for (const op of ops.slice(i, i + 400)) op(b);
